@@ -17,7 +17,7 @@
     <div class="field"><label for="pwa">Password awal</label>
       <input id="pwa" name="password" type="password" minlength="8" required autocomplete="new-password"></div>
     <fieldset><legend>Peran</legend><div class="cek-grup">{% for x in pilihan %}
-      <label class="cek"><input type="checkbox" name="peran" value="{{ x }}"{% if (isian and x in isian.peran) or (not isian and x == 'KARYAWAN') %} checked{% endif %}>{{ label[x] }}</label>
+      <label class="pilih"><input type="checkbox" name="peran" value="{{ x }}"{% if (isian and x in isian.peran) or (not isian and x == 'KARYAWAN') %} checked{% endif %}>{{ label[x] }}</label>
     {% endfor %}</div></fieldset>
     <div><button class="btn p">{{ ikon('plus') }}Buat akun</button></div>
   </form>
@@ -36,7 +36,7 @@
         <td class="r"><details class="ubah"><summary class="btn g sm">Ubah</summary><div class="ubah-isi">
           <form method="post" action="/akun/{{ r.pengguna_id }}/peran" data-sibuk>
             <input type="hidden" name="csrf" value="{{ csrf }}">
-            <div class="cek-grup">{% for x in pilihan %}<label class="cek"><input type="checkbox" name="peran" value="{{ x }}"{% if x in r.peran %} checked{% endif %}>{{ label[x] }}</label>{% endfor %}</div>
+            <div class="cek-grup">{% for x in pilihan %}<label class="pilih"><input type="checkbox" name="peran" value="{{ x }}"{% if x in r.peran %} checked{% endif %}>{{ label[x] }}</label>{% endfor %}</div>
             <button class="btn s sm">Simpan peran</button>
           </form>
           <form class="baris-form" method="post" action="/akun/{{ r.pengguna_id }}/password" data-sibuk>

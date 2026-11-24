@@ -25,7 +25,8 @@
   --e3:0 18px 48px oklch(22% .03 255 / .16),0 0 0 1px oklch(22% .03 255 / .05);
   --ease:cubic-bezier(.23,1,.32,1);
   --r-control:8px; --r-card:12px; --r-pill:6px;
-  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,monospace;
+  --sans:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Mono","Segoe UI Mono",Menlo,Consolas,monospace;
 }
 [data-theme=dark]{
   --bg:oklch(18.6% .004 255);
@@ -56,7 +57,7 @@
 /* ============ Dasar & permukaan browser ============ */
 *,*::before,*::after{box-sizing:border-box;margin:0}
 html{scrollbar-color:var(--line-strong) transparent;scrollbar-width:thin}
-body{font:14px/1.5 Manrope,system-ui,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1}
+body{font:14px/1.5 var(--sans);background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1}
 ::selection{background:var(--primary-soft);color:var(--text)}
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:99px;border:3px solid var(--bg)}
@@ -382,9 +383,9 @@ a.item,a.btn,a.link,.tabbar a,.cmdk .opt{text-decoration:none}
 .field select{height:42px;border-radius:var(--r-control);border:1px solid var(--line);background:var(--surface);padding:0 10px;font-size:14px}
 .field select:focus{outline:0;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
 .cek-grup{display:flex;flex-wrap:wrap;gap:6px}
-.cek{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 10px;border-radius:7px;background:var(--surface-2);font-size:13px;font-weight:600;cursor:pointer;transition:background .15s}
-.cek input{accent-color:var(--primary);width:15px;height:15px;margin:0}
-.cek:has(input:checked){background:var(--primary-soft);color:var(--primary)}
+.pilih{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 10px;border-radius:7px;background:var(--surface-2);font-size:13px;font-weight:600;cursor:pointer;transition:background .15s}
+.pilih input{accent-color:var(--primary);width:15px;height:15px;margin:0}
+.pilih:has(input:checked){background:var(--primary-soft);color:var(--primary)}
 .pil-baris{display:flex;gap:4px;flex-wrap:wrap}
 .redup td{opacity:.6}
 details.ubah summary{list-style:none}
@@ -397,3 +398,9 @@ details.ubah summary::-webkit-details-marker{display:none}
 .galat-hal .kode{font-size:12px;color:var(--faint)}
 .polos-isi{padding:24px}
 @media (max-width:900px){.form-akun{grid-template-columns:1fr}.baris-form{grid-auto-flow:row}}
+.search svg{width:15px;height:15px}
+.collapse svg{width:16px;height:16px}
+.av svg{width:18px;height:18px}
+.galat-hal .btn svg,.tabbar a svg{flex:none}
+.field input,.field select{width:100%;min-width:0}
+@media (max-width:900px){.strip>div{padding:14px}.strip .v{font-size:19px;overflow-wrap:anywhere}}
