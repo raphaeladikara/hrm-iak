@@ -7,7 +7,7 @@ REST API dan webhook.
 | Folder | Isi |
 |---|---|
 | `supabase/` | Skema database: 37 tabel di schema `hrm`, trigger, view, keamanan, data master. Jalankan `01` sampai `05` berurutan di SQL Editor (`06` hanya untuk demo). Lihat `supabase/README.md` |
-| `api/` | API HRM (FastAPI + psycopg). Cara menjalankan dan deploy ke Render ada di `api/README.md` |
+| `api/` | API HRM (FastAPI + psycopg). Dijalankan di laptop dan dibuka ke internet lewat ngrok. Lihat `api/README.md` |
 
 Folder `Dokumen/` (proposal, blueprint, ERD, rancangan, dan panduan integrasi) sengaja tidak
 dimasukkan ke repo. Minta file-nya ke anggota kelompok kalau belum punya.
@@ -16,13 +16,12 @@ dimasukkan ke repo. Minta file-nya ke anggota kelompok kalau belum punya.
 
 ```powershell
 cd api
-py -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-copy .env.example .env    # isi DATABASE_URL dan JWT_SECRET
-.venv\Scripts\uvicorn app:app --port 5000
+copy .env.example .env    # isi DATABASE_URL, JWT_SECRET, dan NGROK_DOMAIN
+.\jalankan.ps1           # API + tunnel ngrok
 ```
 
-Buka `http://localhost:5000/docs`.
+Pakai `.\jalankan.ps1 -Lokal` kalau hanya ingin mencoba di laptop sendiri, lalu buka
+`http://127.0.0.1:5000/docs`.
 
 ## Aturan
 

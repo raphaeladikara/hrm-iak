@@ -20,7 +20,7 @@ def muat_config():
         "DB_POOL_MAX": int(os.getenv("DB_POOL_MAX", "5")),
         "JWT_SECRET": os.environ["JWT_SECRET"],
         "JWT_MENIT": int(os.getenv("JWT_MENIT", "60")),
-        # Worker outbox ikut berjalan di dalam proses API, jadi di hosting cukup satu layanan.
+        # Worker outbox ikut berjalan di dalam proses API, jadi cukup menjalankan satu proses.
         "OUTBOX_OTOMATIS": os.getenv("OUTBOX_OTOMATIS", "1") == "1",
         "OUTBOX_JEDA_DETIK": float(os.getenv("OUTBOX_JEDA_DETIK", "10")),
         # Secret yang kami berikan ke tiap kelompok untuk meminta token ke HRM
