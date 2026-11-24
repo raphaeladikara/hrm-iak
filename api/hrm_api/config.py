@@ -1,0 +1,38 @@
+import os
+
+from dotenv import load_dotenv
+
+MODUL_MITRA = ["CRM", "SCM", "FINANCE"]
+
+# Hak akses tiap modul ke API HRM. Gaji per orang tidak pernah ada di daftar ini.
+SCOPE_MODUL = {
+    "CRM": ["employees:read", "employees:available", "attendance:read", "approvers:read"],
+    "SCM": ["employees:read", "approvers:read"],
+    "FINANCE": ["employees:read", "employees:payee", "departments:read", "approvers:read",
+                "payroll:read", "payroll:approve"],
+}
+
+
+def muat_config():
+    load_dotenv()
+    cfg = {
+        "DATABASE_URL": os.environ["DATABASE_URL"],
+        "DB_POOL_MAX": int(os.getenv("DB_POOL_MAX", "5")),
+        "JWT_SECRET": os.environ["JWT_SECRET"],
+        "JWT_MENIT": int(os.getenv("JWT_MENIT", "60")),
+        # Worker outbox ikut berjalan di dalam proses API, jadi di hosting cukup satu layanan.
+        "OUTBOX_OTOMATIS": os.getenv("OUTBOX_OTOMATIS", "1") == "1",
+        "OUTBOX_JEDA_DETIK": float(os.getenv("OUTBOX_JEDA_DETIK", "10")),
+        # Secret yang kami berikan ke tiap kelompok untuk meminta token ke HRM
+        "CLIENT_SECRET": {m: os.getenv(f"CLIENT_SECRET_{m}") for m in MODUL_MITRA},
+        # Secret HMAC untuk webhook, satu per kelompok, dipakai dua arah
+        "WEBHOOK_SECRET": {m: os.getenv(f"WEBHOOK_SECRET_{m}") for m in MODUL_MITRA},
+        # Alamat webhook kelompok lain, tujuan event dari HRM
+        "WEBHOOK_URL": {m: os.getenv(f"WEBHOOK_URL_{m}") for m in MODUL_MITRA},
+        # Alamat API kelompok lain dan secret HRM di sana, untuk memanggil API mereka
+        "BASE_URL": {m: os.getenv(f"BASE_URL_{m}") for m in MODUL_MITRA},
+        "SECRET_HRM_DI": {m: os.getenv(f"HRM_CLIENT_SECRET_DI_{m}") for m in MODUL_MITRA},
+    }
+    if len(cfg["JWT_SECRET"]) < 32:
+        raise RuntimeError("JWT_SECRET minimal 32 karakter")
+    return cfg
