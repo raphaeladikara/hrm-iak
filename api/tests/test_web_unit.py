@@ -52,3 +52,46 @@ def test_pembatas_hanya_menghitung_sepuluh_menit_terakhir():
     for i in range(5):
         b.catat_gagal("rina", sekarang=i * 200)
     assert b.boleh("rina", sekarang=1000)
+
+
+from hrm_api.web import menu
+
+SEMUA_PERAN = ["KARYAWAN", "ATASAN", "STAF_HR", "STAF_PAYROLL", "MANAJER_HR", "ADMIN_SISTEM"]
+
+
+def kunci(peran):
+    return [m.kunci for m in menu.menu_untuk(frozenset(peran))]
+
+
+def test_menu_karyawan():
+    assert kunci({"KARYAWAN"}) == ["beranda", "absen", "jadwal", "cuti_saya", "slip"]
+
+
+def test_menu_dua_peran_digabung():
+    k = kunci({"KARYAWAN", "ATASAN"})
+    assert "absen" in k and "persetujuan" in k and "tim" in k
+    assert k.count("beranda") == 1
+
+
+def test_beranda_mengikuti_prioritas():
+    assert menu.beranda_untuk(frozenset({"KARYAWAN", "ATASAN"})) == "atasan"
+    assert menu.beranda_untuk(frozenset({"KARYAWAN", "MANAJER_HR"})) == "manajer_hr"
+    assert menu.beranda_untuk(frozenset({"ADMIN_SISTEM"})) == "integrasi"
+    assert menu.beranda_untuk(frozenset()) is None
+
+
+def test_url_dan_kunci_menu_unik():
+    assert len({m.url for m in menu.MENU}) == len(menu.MENU)
+    assert len({m.kunci for m in menu.MENU}) == len(menu.MENU)
+
+
+def test_tab_hp_hanya_berisi_menu_yang_boleh():
+    for p in SEMUA_PERAN:
+        peran = frozenset({p})
+        boleh = set(kunci(peran))
+        assert {m.kunci for m in menu.tab_hp(peran)} <= boleh
+
+
+def test_grup_menu_urut():
+    grup = [g for g, _ in menu.grup_menu(frozenset({"KARYAWAN", "STAF_HR"}))]
+    assert grup == ["", "Saya", "Kelola", "Sistem"]
