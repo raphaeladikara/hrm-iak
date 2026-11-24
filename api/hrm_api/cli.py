@@ -4,9 +4,12 @@
     py -m hrm_api.cli kirim-event --sekali   kirim satu batch lalu berhenti
     py -m hrm_api.cli tarik-finance PAY-2026-12
     py -m hrm_api.cli ekspor-openapi openapi.json
+    py -m hrm_api.cli buat-akun EMP-0042 rina --peran KARYAWAN
+    py -m hrm_api.cli akun-demo              5 akun demo, password dari DEMO_PASSWORD
 """
 import argparse
 import json
+import sys
 import time
 
 from . import db
@@ -22,6 +25,11 @@ def main():
     p.add_argument("kode_periode")
     p = sub.add_parser("ekspor-openapi")
     p.add_argument("file")
+    p = sub.add_parser("buat-akun")
+    p.add_argument("karyawan_id")
+    p.add_argument("username")
+    p.add_argument("--peran", default="KARYAWAN", help="pisahkan dengan koma, mis. KARYAWAN,STAF_HR")
+    sub.add_parser("akun-demo")
     args = parser.parse_args()
 
     if args.perintah == "ekspor-openapi":
@@ -46,6 +54,22 @@ def main():
         elif args.perintah == "tarik-finance":
             from .payroll_finance import tarik_komponen_finance
             print(tarik_komponen_finance(cfg, args.kode_periode))
+        elif args.perintah == "buat-akun":
+            import getpass
+            from .web import kueri
+            password = getpass.getpass("Password (minimal 8 karakter): ")
+            if len(password) < 8:
+                sys.exit("Password minimal 8 karakter")
+            peran = [x.strip().upper() for x in args.peran.split(",") if x.strip()]
+            kueri.buat_akun(args.karyawan_id, args.username, password, peran)
+            print(f"Akun {args.username} dibuat dengan peran {', '.join(peran)}")
+        elif args.perintah == "akun-demo":
+            from .web import kueri
+            password = cfg.get("DEMO_PASSWORD")
+            if not password or len(password) < 8:
+                sys.exit("Isi DEMO_PASSWORD di .env dulu (minimal 8 karakter)")
+            dibuat = kueri.buat_akun_demo(password)
+            print("Akun demo dibuat: " + (", ".join(dibuat) if dibuat else "tidak ada, semua sudah ada"))
     finally:
         db.tutup_pool()
 

@@ -71,3 +71,12 @@ update hrm.periode_payroll
 
 select hrm.fn_susun_ringkasan_biaya(periode_payroll_id)
   from hrm.periode_payroll where kode_periode = 'PAY-2026-11';
+
+-- Staf HR untuk akun demo dashboard. Aman dijalankan ulang di database yang sudah terisi.
+insert into hrm.karyawan (karyawan_id, nama_lengkap, jabatan_id, area_id, atasan_id, email_kantor,
+                          tgl_masuk, status_kerja, gaji_pokok, status_ptkp, nama_bank, nomor_rekening)
+select 'EMP-0010', 'Lina Rahma', j.jabatan_id, a.area_id, 'EMP-0002', 'lina@telkonusa.test',
+       date '2023-06-01', 'AKTIF', 6500000, 'TK/0', 'BANK CONTOH', '0000000010'
+  from hrm.jabatan j, hrm.area_kerja a
+ where j.nama_jabatan = 'Staf HR' and a.kode = 'AREA-JKT-HQ'
+on conflict (karyawan_id) do nothing;

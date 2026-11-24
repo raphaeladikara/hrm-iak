@@ -32,6 +32,11 @@ def muat_config():
         # Alamat API kelompok lain dan secret HRM di sana, untuk memanggil API mereka
         "BASE_URL": {m: os.getenv(f"BASE_URL_{m}") for m in MODUL_MITRA},
         "SECRET_HRM_DI": {m: os.getenv(f"HRM_CLIENT_SECRET_DI_{m}") for m in MODUL_MITRA},
+        # Tanggal kerja tetap untuk demo dan tes (YYYY-MM-DD). Kosong = tanggal hari ini.
+        "HARI_DEMO": os.getenv("HARI_DEMO") or None,
+        # DEMO=1 menampilkan daftar akun demo di halaman masuk.
+        "DEMO": os.getenv("DEMO", "0") == "1",
+        "DEMO_PASSWORD": os.getenv("DEMO_PASSWORD") or None,
     }
     if len(cfg["JWT_SECRET"]) < 32:
         raise RuntimeError("JWT_SECRET minimal 32 karakter")
