@@ -1,0 +1,12 @@
+{% macro pil(kelas, teks) %}<span class="pill {{ kelas }}"><i></i>{{ teks }}</span>{% endmacro %}
+
+{% macro pil_status(kode) %}{% set s = status(kode) %}{{ pil(s[0], s[1]) }}{% endmacro %}
+
+{% macro av(nama, kunci, ukuran='') %}<span class="av {{ ukuran }}" style="--c:var(--lane-{{ lajur(kunci) }})" aria-hidden="true">{{ inisial(nama) }}</span>{% endmacro %}
+
+{# isi: daftar (label, nilai, keterangan, kelas_nilai). Nilai boleh berisi <small> dari template. #}
+{% macro strip(isi, kelas='') %}<div class="strip {{ kelas }}" style="--n:{{ isi|length }}">{% for k, v, d, kv in isi %}<div><div class="k">{{ k }}</div><div class="v {{ kv }}">{{ v|safe }}</div>{% if d %}<div class="d">{{ d }}</div>{% endif %}</div>{% endfor %}</div>{% endmacro %}
+
+{% macro kosong(judul, teks, ikon_nama='ok', kelas='') %}<div class="empty {{ kelas }}"><span class="ic">{{ ikon(ikon_nama) }}</span><b>{{ judul }}</b><span>{{ teks }}</span></div>{% endmacro %}
+
+{% macro kartu_h(judul, tautan=None, label='Semua') %}<div class="card-h"><h2>{{ judul }}</h2><span class="sp"></span>{% if tautan %}<a class="link" href="{{ tautan }}">{{ label }}{{ ikon('chev') }}</a>{% endif %}</div>{% endmacro %}

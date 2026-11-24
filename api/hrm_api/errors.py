@@ -4,7 +4,9 @@ import uuid
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+import psycopg
 from psycopg import errors as pg
+from psycopg_pool import PoolTimeout
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 log = logging.getLogger(__name__)
@@ -24,6 +26,11 @@ def _galat(request, status, code, message, details=None):
     body = {"error": {"code": code, "message": message, "details": details or {},
                       "correlation_id": getattr(request.state, "correlation_id", None)}}
     return JSONResponse(status_code=status, content=body)
+
+
+def _web(request):
+    """Path di luar /api dijawab halaman HTML kalau dashboard web terpasang."""
+    return not request.url.path.startswith("/api") and hasattr(request.app.state, "halaman_galat")
 
 
 def pasang_penanganan(app: FastAPI):
@@ -65,10 +72,17 @@ def pasang_penanganan(app: FastAPI):
 
     @app.exception_handler(StarletteHTTPException)
     async def galat_http(request, e: StarletteHTTPException):
+        if _web(request):
+            pesan = e.detail if e.status_code == 400 else None
+            return request.app.state.halaman_galat(request, e.status_code, pesan)
         kode = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}.get(e.status_code, "HTTP_ERROR")
         return _galat(request, e.status_code, kode, str(e.detail))
 
     @app.exception_handler(Exception)
     async def galat_server(request, e: Exception):
         log.exception("Galat tidak tertangani")
+        if _web(request):
+            db_mati = isinstance(e, (psycopg.OperationalError, PoolTimeout))
+            pesan = "Database sedang tidak bisa dihubungi. Coba lagi sebentar lagi." if db_mati else None
+            return request.app.state.halaman_galat(request, 500, pesan)
         return _galat(request, 500, "INTERNAL_ERROR", "Terjadi gangguan di server HRM")

@@ -73,4 +73,7 @@ def create_app(cfg=None):
     for r in (r_auth, r_karyawan, r_payroll, r_event):
         api.include_router(r)
     app.include_router(api)
+
+    from .web import pasang_web
+    pasang_web(app)
     return app
