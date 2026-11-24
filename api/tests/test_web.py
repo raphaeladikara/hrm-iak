@@ -127,3 +127,64 @@ def test_dua_peran_melihat_gabungan_menu(client):
     masuk(client, "teguh")
     html = client.get("/").text
     assert 'href="/absensi-saya"' in html and 'href="/persetujuan"' in html
+
+
+@pytest.mark.parametrize("username", DEMO)
+def test_menu_dan_akses_sesuai_peran(client, username):
+    masuk(client, username)
+    p = kueri.pengguna_demo([username])[0]
+    boleh = {m.url for m in menu.menu_untuk(p.peran)}
+    html = client.get("/integrasi" if menu.beranda_untuk(p.peran) == "integrasi" else "/").text
+    nav = re.search(r'<nav class="nav" id="nav">(.*?)</nav>', html, re.S).group(1)
+    assert set(re.findall(r'href="([^"]+)"', nav)) == boleh
+    for m in menu.MENU:
+        r = client.get(m.url, follow_redirects=False)
+        assert r.status_code == (200 if m.url in boleh else 403), (username, m.url)
+
+
+def test_staf_hr_membuat_akun(client):
+    masuk(client, "lina")
+    r = client.post("/akun", data={"karyawan_id": "EMP-0004", "username": "maya", "password": "maya-rahasia-1",
+                                   "peran": ["KARYAWAN"], "csrf": csrf(client, "/akun")}, follow_redirects=False)
+    assert r.status_code == 303
+    assert masuk(client, "maya", "maya-rahasia-1").status_code == 303
+
+
+def test_buat_akun_tanpa_csrf_ditolak(client):
+    masuk(client, "lina")
+    r = client.post("/akun", data={"karyawan_id": "EMP-0005", "username": "fajar", "password": "fajar-rahasia",
+                                   "peran": ["KARYAWAN"]}, follow_redirects=False)
+    assert r.status_code == 400
+
+
+def test_tidak_bisa_mencabut_akses_akun_sendiri(client):
+    masuk(client, "lina")
+    pid = kueri.pengguna_demo(["lina"])[0].pengguna_id
+    r = client.post(f"/akun/{pid}/peran", data={"peran": ["KARYAWAN"], "csrf": csrf(client, "/akun")})
+    assert r.status_code == 400 and "tidak bisa mencabut" in r.text
+
+
+def test_akun_nonaktif_langsung_tertolak(client):
+    masuk(client, "rina")
+    sesi_rina = client.cookies.get("hrm_sesi")
+    masuk(client, "sari")
+    pid = kueri.pengguna_demo(["rina"])[0].pengguna_id
+    r = client.post(f"/akun/{pid}/status", data={"aktif": "0", "csrf": csrf(client, "/akun")},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    client.cookies.clear()
+    client.cookies.set("hrm_sesi", sesi_rina)
+    assert client.get("/", follow_redirects=False).status_code == 303
+    kueri.ubah_status(pid, True)
+
+
+def test_integrasi_saring_dan_kirim_ulang(client):
+    db.satu("""insert into hrm.catatan_event (event_id, arah, jenis_event, modul_mitra, payload, status_proses, jumlah_percobaan)
+               values ('uji-gagal-1', 'KELUAR', 'employee.hired', 'SCM', '{}', 'DEAD_LETTER', 4)
+               on conflict do nothing returning 1""")
+    masuk(client, "sari")
+    r = client.get("/integrasi?f=gagal")
+    assert r.status_code == 200 and "employee.hired" in r.text and "Kirim ulang yang gagal" in r.text
+    r = client.post("/integrasi/kirim-ulang", data={"csrf": csrf(client, "/integrasi")}, follow_redirects=False)
+    assert r.status_code == 303
+    assert db.satu("select status_proses from hrm.catatan_event where event_id = 'uji-gagal-1'")["status_proses"] == "MENUNGGU"

@@ -339,3 +339,34 @@ def beranda_manajer_hr(p, hari):
     return {"periode": per, "ringkas": _ringkas_payroll(per["periode_payroll_id"]) if per else None,
             "keputusan": keputusan, "integrasi": status_integrasi(hari),
             "saya_penghitung": bool(per) and per["dihitung_oleh_id"] == p.karyawan_id}
+
+
+# ---------- Integrasi modul ----------
+
+# Teks tetap milik kode, bukan masukan pengguna: nilai `f` dari URL dicocokkan ke kuncinya dulu.
+SARINGAN = {
+    "semua": "true",
+    "gagal": "arah = 'KELUAR' and status_proses in ('GAGAL', 'DEAD_LETTER')",
+    "masuk": "arah = 'MASUK'",
+    "keluar": "arah = 'KELUAR'",
+}
+
+
+def daftar_event(saring, cari):
+    return db.semua(f"""
+        select event_id, arah, jenis_event, modul_mitra, status_proses, jumlah_percobaan, coba_lagi_pada, dibuat_pada
+          from hrm.catatan_event
+         where {SARINGAN[saring]} and (jenis_event ilike %(q)s or modul_mitra ilike %(q)s)
+         order by dibuat_pada desc limit 50""", {"q": f"%{cari}%"})
+
+
+def jumlah_saringan():
+    kolom = ", ".join(f"count(*) filter (where {kondisi}) as {nama}" for nama, kondisi in SARINGAN.items())
+    return db.satu(f"select {kolom} from hrm.catatan_event")
+
+
+def kirim_ulang_gagal():
+    rows = db.semua("""update hrm.catatan_event set status_proses = 'MENUNGGU', coba_lagi_pada = null
+                        where arah = 'KELUAR' and status_proses in ('GAGAL', 'DEAD_LETTER')
+                       returning event_id""")
+    return len(rows)
