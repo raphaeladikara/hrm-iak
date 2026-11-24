@@ -72,7 +72,7 @@ class KlienModul:
 
 
 def klien(cfg, modul):
-    return KlienModul(modul, cfg["BASE_URL"][modul], cfg["SECRET_HRM_DI"][modul])
+    return KlienModul(modul, cfg["BASE_URL"].get(modul), cfg["SECRET_HRM_DI"].get(modul))
 
 
 # Fungsi yang dipakai HRM. Bentuk respons mitra masih usulan dan perlu

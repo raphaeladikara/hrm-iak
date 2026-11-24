@@ -50,6 +50,16 @@ def proses_payroll_paid(conn, data, event_id):
             {"pk": pk["payroll_karyawan_id"], "st": status, "ref": bayar.get("payment_ref"),
              "ev": event_id, "tgl": bayar.get("paid_at"), "alasan": bayar.get("reason")})
 
+    # Slip terbit untuk setiap karyawan yang gajinya sudah masuk rekening (rancangan: "payroll.paid -> slip terbit").
+    conn.execute("""
+        insert into hrm.slip_gaji (payroll_karyawan_id, nomor_slip, tgl_terbit, status_terbit)
+        select pk.payroll_karyawan_id, 'SLIP-' || substr(%(kode)s, 5) || '-' || substr(pk.karyawan_id, 5), now(), 'TERBIT'
+          from hrm.payroll_karyawan pk join hrm.hasil_transfer_gaji t using (payroll_karyawan_id)
+         where pk.periode_payroll_id = %(pid)s and t.status_transfer in ('BERHASIL', 'DIBAYAR_ULANG')
+        on conflict (payroll_karyawan_id) do update set status_terbit = 'TERBIT',
+               tgl_terbit = coalesce(hrm.slip_gaji.tgl_terbit, excluded.tgl_terbit)""",
+                 {"kode": kode, "pid": periode["periode_payroll_id"]})
+
     # Periode jadi PAID kalau semua karyawan sudah berhasil dibayar.
     belum = conn.execute("""
         select count(*) as n from hrm.payroll_karyawan pk

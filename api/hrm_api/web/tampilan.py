@@ -91,7 +91,7 @@ STATUS = {
     "ALPA": ("bad", "Alpa"), "CUTI": ("leave", "Cuti"), "SAKIT": ("leave", "Sakit"), "IZIN": ("leave", "Izin"),
     "LIBUR": ("", "Libur"), "BELUM": ("", "Belum absen"),
     "MENUNGGU": ("info", "Menunggu"), "TERKIRIM": ("ok", "Terkirim"), "DIPROSES": ("ok", "Diproses"),
-    "GAGAL": ("bad", "Gagal"), "DEAD_LETTER": ("bad", "Gagal permanen"), "DIABAIKAN": ("", "Dobel, diabaikan"),
+    "GAGAL": ("bad", "Gagal"), "DEAD_LETTER": ("warn", "Berhenti dicoba"), "DIABAIKAN": ("", "Dobel, diabaikan"),
     "DRAFT": ("", "Draf"), "CALCULATED": ("info", "Dihitung"), "HR_APPROVED": ("ok", "Disetujui HR"),
     "FINANCE_APPROVED": ("ok", "Disetujui Finance"), "PAID": ("ok", "Dibayar"), "LOCKED": ("", "Dikunci"),
 }
@@ -128,7 +128,99 @@ IKON = {
     "menu": '<path d="M4 7h16M4 12h16M4 17h10"/>',
     "keluar": '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/>',
     "panel": '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
+    "kiri": '<path d="m15 6-6 6 6 6"/>',
+    "naik": '<path d="M7 17 17 7M9 7h8v8"/>',
+    "turun": '<path d="M7 7l10 10M17 9v8H9"/>',
+    "alert": '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 17v.01"/>',
+    "unduh": '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    "dots": '<circle cx="12" cy="5.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="18.5" r="1.3"/>',
 }
+
+
+# ---------- Grafik (SVG dibuat di server, tanpa library) ----------
+
+def grafik_batang(data, maks, tinggi=220, sorot=-1, tick=(), satuan="", tip=""):
+    """data: daftar dict {l, v, warna?, putus?}. Tiap batang punya lintasan penuh di belakangnya.
+    v None = tidak ada data (hanya lintasan). putus = garis putus-putus (mis. menunggu koreksi)."""
+    W, kiri, bawah = 640, 34, 26
+    n = max(len(data), 1)
+    slot = (W - kiri) / n
+    bw = min(20, slot * .3)
+    maks = float(maks or 1)
+
+    def y(v):
+        return (tinggi - bawah) - (float(v) / maks) * (tinggi - bawah - 8)
+
+    s = [f'<svg viewBox="0 0 {W} {tinggi}" role="img" aria-label="Grafik batang">']
+    for t in tick:
+        s.append(f'<text x="0" y="{y(t) + 4:.1f}">{t}{satuan}</text>'
+                 f'<line x1="{kiri}" x2="{W}" y1="{y(t):.1f}" y2="{y(t):.1f}" stroke="var(--line)" stroke-dasharray="3 4"/>')
+    for i, d in enumerate(data):
+        cx = kiri + slot * i + slot / 2
+        x = cx - bw / 2
+        s.append(f'<rect x="{x:.1f}" y="8" width="{bw:.1f}" height="{tinggi - bawah - 8}" rx="{bw / 2:.1f}" fill="var(--track)"/>')
+        if d.get("v") is not None:
+            yy = min(y(d["v"]), tinggi - bawah - bw)
+            warna = d.get("warna") or ("var(--primary)" if i == sorot else "var(--c2)")
+            gaya = f' fill-opacity=".35" stroke="{warna}" stroke-dasharray="4 3"' if d.get("putus") else ""
+            s.append(f'<rect x="{x:.1f}" y="{yy:.1f}" width="{bw:.1f}" height="{tinggi - bawah - yy:.1f}" '
+                     f'rx="{bw / 2:.1f}" fill="{warna}"{gaya}><title>{d.get("judul", "")}</title></rect>')
+        kelas = ' class="kini"' if i == sorot else ""
+        s.append(f'<text x="{cx:.1f}" y="{tinggi - 6}" text-anchor="middle"{kelas}>{d["l"]}</text>')
+    s.append("</svg>")
+    if 0 <= sorot < len(data) and tip and data[sorot].get("v") is not None:
+        cx = (kiri + slot * sorot + slot / 2 + bw / 2) / W * 100
+        yy = y(data[sorot]["v"]) / tinggi * 100
+        s.append(f'<div class="tip" style="left:calc({cx:.1f}% + 10px);top:{yy:.1f}%">{tip}</div>')
+    return Markup(f'<div class="chart">{"".join(s)}</div>')
+
+
+def donut(bagian, total, label, ukuran=150, tebal=16, tampil=None):
+    """bagian: daftar (nilai, warna). Celah kecil antar bagian, ujung membulat."""
+    import math
+    r = (ukuran - tebal) / 2
+    keliling = 2 * math.pi * r
+    isi = [b for b in bagian if b[0]]
+    celah = 5 if len(isi) > 1 else 0
+    c = ukuran / 2
+    s = [f'<svg width="{ukuran}" height="{ukuran}" viewBox="0 0 {ukuran} {ukuran}" aria-hidden="true">'
+         f'<circle cx="{c}" cy="{c}" r="{r}" fill="none" stroke="var(--track)" stroke-width="{tebal}"/>']
+    geser = 0
+    tampil = total if tampil is None else tampil
+    total = float(total or 0)
+    for nilai, warna in bagian:
+        if not nilai or not total:
+            continue
+        nilai = float(nilai)
+        panjang = max(nilai / total * keliling - celah, 0.1)
+        s.append(f'<circle cx="{c}" cy="{c}" r="{r}" fill="none" stroke="{warna}" stroke-width="{tebal}" '
+                 f'stroke-linecap="round" stroke-dasharray="{panjang:.2f} {keliling:.2f}" stroke-dashoffset="{-geser:.2f}"/>')
+        geser += nilai / total * keliling
+    s.append("</svg>")
+    kelas = ' class="kecil"' if len(str(tampil)) > 4 else ""
+    return Markup(f'<div class="donut" style="width:{ukuran}px;height:{ukuran}px">{"".join(s)}'
+                  f'<div class="mid"><div><span>{label}</span><b{kelas}>{tampil}</b></div></div></div>')
+
+
+def jt(n):
+    """Rupiah ringkas untuk KPI: 6760115 -> 'Rp6,76' (satuan 'jt' ditulis terpisah)."""
+    return "Rp" + _titik(f"{float(n or 0) / 1e6:,.2f}")
+
+
+def selisih(baru, lama, naik_baik=True):
+    """Persen perubahan untuk chip tren: (kelas, teks, arah) atau None kalau tidak ada pembanding."""
+    if not lama:
+        return None
+    baru, lama = float(baru or 0), float(lama)
+    p = (baru - lama) / lama * 100
+    arah = "naik" if p >= 0 else "turun"
+    baik = (p >= 0) == naik_baik
+    return ("up" if baik else "down", _titik(f"{abs(p):.1f}") + "%", arah)
+
+
+def durasi(menit):
+    menit = int(menit or 0)
+    return f"{menit // 60} j {menit % 60:02d} m"
 
 
 def ikon(nama, kelas=""):
@@ -145,7 +237,8 @@ def logo():
 
 templates.env.globals.update(
     rupiah=rupiah, angka=angka, tgl=tgl, tgl_panjang=tgl_panjang, hari_singkat=hari_singkat, jam=jam,
-    salam=salam, inisial=inisial, lajur=lajur, status=status, ikon=ikon, logo=logo, nama_modul=nama_modul)
+    salam=salam, inisial=inisial, lajur=lajur, status=status, ikon=ikon, logo=logo, nama_modul=nama_modul,
+    grafik_batang=grafik_batang, donut=donut, jt=jt, selisih=selisih, durasi=durasi)
 
 
 def hari_ini(request):

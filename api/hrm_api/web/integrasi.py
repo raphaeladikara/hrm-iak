@@ -12,7 +12,8 @@ def integrasi(request: Request, f: str = "semua", q: str = "", p=Depends(butuh_m
     f = f if f in kueri.SARINGAN else "semua"
     return render(request, "integrasi.html", aktif="integrasi", saring=f, cari=q,
                   events=kueri.daftar_event(f, q), jumlah=kueri.jumlah_saringan(),
-                  modul=kueri.status_integrasi(hari_ini(request)))
+                  modul=kueri.status_integrasi(hari_ini(request)),
+                  gagal=kueri.event_gagal(), kode_galat=kueri.kode_galat)
 
 
 @router.post("/integrasi/kirim-ulang")

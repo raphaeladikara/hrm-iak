@@ -13,14 +13,57 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
 if (-not (Test-Path ".env")) {
-    throw "File .env belum ada. Salin .env.example menjadi .env lalu isi DATABASE_URL dan JWT_SECRET."
+    Copy-Item ".env.example" ".env"
+    Write-Host ""
+    Write-Host "File api\.env baru dibuat dari .env.example. Isi dulu tiga baris ini, lalu jalankan lagi:"
+    Write-Host "  DATABASE_URL   alamat Supabase (Transaction pooler, port 6543)"
+    Write-Host "  JWT_SECRET     kunci acak minimal 32 karakter"
+    Write-Host "  DEMO_PASSWORD  password akun demo rina, teguh, lina, dimas, sari"
+    Write-Host "Isinya minta ke Raphael lewat chat pribadi. File .env tidak ikut ke GitHub."
+    Start-Process notepad.exe (Resolve-Path ".env")
+    exit 1
+}
+
+$isi = Get-Content ".env" -Raw
+if ($isi -match "PROJECT_REF" -or $isi -notmatch "(?m)^JWT_SECRET=\S{32,}") {
+    throw "api\.env belum diisi: DATABASE_URL masih contoh atau JWT_SECRET kosong/terlalu pendek. Minta isinya ke Raphael."
+}
+
+# Cari Python 3.11 sampai 3.13. Versi lain belum dicoba dengan paket di requirements.txt.
+function Cari-Python {
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        foreach ($v in "3.11", "3.12", "3.13") {
+            & py "-$v" -c "import sys" 2>$null
+            if ($LASTEXITCODE -eq 0) { return , @("py", "-$v") }
+        }
+    }
+    if (Get-Command python -ErrorAction SilentlyContinue) {
+        $ver = & python -c "import sys; print('%d.%d' % sys.version_info[:2])"
+        if ($ver -in "3.11", "3.12", "3.13") { return , @("python") }
+    }
+    throw "Python 3.11, 3.12, atau 3.13 belum terpasang. Pasang dari python.org atau: winget install Python.Python.3.12"
 }
 
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
-    Write-Host "Membuat .venv dan memasang paket..."
-    py -3.11 -m venv .venv
-    & .venv\Scripts\python.exe -m pip install -q -r requirements.txt
+    $py = Cari-Python
+    Write-Host "Membuat .venv dengan $($py -join ' ')..."
+    if ($py.Count -gt 1) { & $py[0] $py[1] -m venv .venv } else { & $py[0] -m venv .venv }
+    if ($LASTEXITCODE -ne 0) { throw "Gagal membuat .venv." }
 }
+
+# Pasang ulang paket kalau requirements.txt berubah sejak terakhir dipasang (atau pemasangan sebelumnya gagal).
+$tanda = ".venv\requirements.sha256"
+$hash = (Get-FileHash "requirements.txt" -Algorithm SHA256).Hash
+if (-not (Test-Path $tanda) -or (Get-Content $tanda -Raw).Trim() -ne $hash) {
+    Write-Host "Memasang paket dari requirements.txt (pertama kali bisa 1-2 menit)..."
+    & .venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -r requirements.txt
+    if ($LASTEXITCODE -ne 0) { throw "Pemasangan paket gagal. Cek koneksi internet lalu jalankan lagi." }
+    Set-Content $tanda $hash
+}
+
+# Mode lokal tidak ikut mengirim event ke kelompok lain. Pengiriman event cukup dari laptop yang
+# menjalankan start.bat (ngrok), supaya event tidak dikirim dari banyak laptop sekaligus.
+if ($Lokal) { $env:OUTBOX_OTOMATIS = "0" }
 
 # Domain ngrok bisa diisi di .env (NGROK_DOMAIN=nama.ngrok-free.dev).
 # Kalau kosong, ngrok memakai domain gratis bawaan akun.

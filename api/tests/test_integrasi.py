@@ -164,7 +164,9 @@ def test_outbox_terkirim_dengan_hmac(app, client, monkeypatch):
     url, data, headers = next(d for d in diterima if json.loads(d[1])["event_type"] == "payroll.approved")
     assert url.startswith("https://finance.test")
     assert headers["X-Signature"] == tanda_tangan(HOOK["FINANCE"], data)
-    sisa = db.satu("select count(*) as n from hrm.catatan_event where arah='KELUAR' and status_proses<>'TERKIRIM'")
+    # DEAD_LETTER tidak diambil worker lagi (data contoh punya satu, menunggu "Kirim ulang").
+    sisa = db.satu("select count(*) as n from hrm.catatan_event "
+                   "where arah='KELUAR' and status_proses not in ('TERKIRIM','DEAD_LETTER')")
     assert sisa["n"] == 0
 
 

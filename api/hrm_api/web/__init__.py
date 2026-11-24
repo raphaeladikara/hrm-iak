@@ -24,13 +24,13 @@ def halaman_galat(request, kode, pesan=None):
 
 
 def pasang_web(app):
-    from . import akun, beranda, halaman_masuk, integrasi, placeholder
+    from . import akun, beranda, halaman_masuk, hr, integrasi, karyawan, keputusan, payroll, persetujuan, placeholder, saya
     from .akses import PerluMasuk
 
     app.state.pembatas_login = PembatasLogin()
     app.state.halaman_galat = halaman_galat
     app.mount("/static", StaticFiles(directory=str(AKAR / "static")), name="static")
-    for modul in (halaman_masuk, beranda, akun, integrasi, placeholder):
+    for modul in (halaman_masuk, beranda, akun, integrasi, karyawan, keputusan, persetujuan, saya, hr, payroll, placeholder):
         app.include_router(modul.router)
 
     @app.exception_handler(PerluMasuk)

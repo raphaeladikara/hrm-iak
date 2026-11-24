@@ -7,6 +7,9 @@
 <meta name="color-scheme" content="light dark">
 <title>{{ judul_halaman }} · HRMS TelkoNusa</title>
 <script>document.documentElement.dataset.theme = localStorage.getItem('hrm-tema') || '';</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
 </head>
@@ -28,7 +31,6 @@
       <div class="brand-t"><b>HRMS TelkoNusa</b><span>Sistem SDM</span></div>
       <button class="collapse" type="button" data-aksi="ciut" aria-label="Ciutkan sidebar" title="Ciutkan sidebar ([)">{{ ikon('panel') }}</button>
     </div>
-    <button class="search" type="button" data-aksi="cari" aria-label="Cari halaman (Ctrl K)">{{ ikon('search') }}<span>Cari…</span><kbd>Ctrl K</kbd></button>
     <nav class="nav" id="nav">
       {% for grup, items in nav %}
         {% if grup %}<div class="grp" data-grup="{{ grup }}"><button class="grp-h" type="button" data-aksi="grup" aria-expanded="true">{{ ikon('down') }}<span>{{ grup }}</span></button><div class="grp-b"><div>
@@ -40,7 +42,7 @@
       {% endfor %}
     </nav>
     <div class="side-foot">
-      <div class="me">{{ k.av(pengguna.nama, pengguna.karyawan_id) }}<div class="me-t"><b>{{ pengguna.nama }}</b><span>{{ peran_label }} · {{ pengguna.karyawan_id }}</span></div></div>
+      <form method="post" action="/keluar"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="item" title="Keluar">{{ ikon('keluar') }}<span class="lbl">Keluar</span></button></form>
     </div>
   </aside>
   <div class="scrim" data-aksi="tutup-laci"></div>
@@ -48,10 +50,12 @@
   <main class="main">
     <header class="top" id="top">
       <button class="ib menu-btn" type="button" data-aksi="laci" aria-label="Buka menu">{{ ikon('menu') }}</button>
-      <div class="crumb"><span>{{ peran_label }}</span>{{ ikon('chev') }}<b>{{ judul_halaman }}</b></div>
+      <div class="top-t"><h1>{% block judul %}{{ judul_halaman }}{% endblock %}</h1><div class="sub">{% block sub %}{{ tgl_panjang(hari) if hari else peran_label }}{% endblock %}</div></div>
       <div class="sp"></div>
+      <button class="searchbox" type="button" data-aksi="cari" aria-label="Cari halaman (Ctrl K)">{{ ikon('search') }}<span>Cari halaman</span><kbd>Ctrl K</kbd></button>
       <button class="ib" type="button" data-aksi="tema" aria-label="Ganti tema terang atau gelap" title="Ganti tema">{{ ikon('moon') }}</button>
-      <form method="post" action="/keluar"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ib" aria-label="Keluar" title="Keluar">{{ ikon('keluar') }}</button></form>
+      <div class="vsep"></div>
+      <div class="me">{{ k.av(pengguna.nama, pengguna.karyawan_id, 'lg') }}<div class="me-t"><b>{{ pengguna.nama }}</b><span>{{ peran_label }} · {{ pengguna.karyawan_id }}</span></div></div>
     </header>
     <div class="content"><div class="page">{% block isi %}{% endblock %}</div></div>
   </main>

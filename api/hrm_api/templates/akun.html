@@ -1,7 +1,7 @@
 {% extends "dasar.html" %}
 {% import "_komponen.html" as k %}
+{% block sub %}Siapa bisa masuk dan menu apa yang ia lihat. Satu orang boleh punya lebih dari satu peran.{% endblock %}
 {% block isi %}
-<div class="head"><div><h1>Akun & peran</h1><p class="sub">Siapa bisa masuk dan menu apa yang ia lihat. Satu orang boleh punya lebih dari satu peran.</p></div></div>
 
 {% set belum = daftar | selectattr('pengguna_id', 'none') | list %}
 <section class="card" aria-labelledby="h-buat">
@@ -24,12 +24,12 @@
   {% else %}{{ k.kosong('Semua karyawan aktif sudah punya akun', 'Karyawan baru akan muncul di sini setelah datanya dibuat.') }}{% endif %}
 </section>
 
-<section class="card mt"><div class="card-h"><h2>Akun yang ada</h2></div>
-  <div class="tbl-wrap"><table class="tbl mt-s">
+<section class="card"><div class="card-h"><h2>Akun yang ada</h2></div>
+  <div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>Karyawan</th><th>Username</th><th>Peran</th><th>Login terakhir</th><th><span class="sr">Ubah</span></th></tr></thead>
     <tbody>{% for r in daftar if r.pengguna_id %}
       <tr{% if not r.is_aktif %} class="redup"{% endif %}>
-        <td><div class="who">{{ k.av(r.nama, r.karyawan_id, 'sm') }}<div><b>{{ r.nama }}</b><span class="mono">{{ r.karyawan_id }}</span></div></div></td>
+        <td><div class="who">{{ k.av(r.nama, r.karyawan_id, 'sm') }}<div><b>{{ r.nama }}</b><span class="code">{{ r.karyawan_id }}</span></div></div></td>
         <td class="mono">{{ r.username }}</td>
         <td><div class="pil-baris">{% for x in r.peran %}{{ k.pil('' if x == 'KARYAWAN' else 'info', label[x]) }}{% endfor %}{% if not r.is_aktif %}{{ k.pil('bad', 'Nonaktif') }}{% endif %}</div></td>
         <td class="muted">{{ (tgl(r.login_terakhir) ~ ' ' ~ jam(r.login_terakhir)) if r.login_terakhir else 'Belum pernah' }}</td>

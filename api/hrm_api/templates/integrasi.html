@@ -1,43 +1,49 @@
 {% extends "dasar.html" %}
 {% import "_komponen.html" as k %}
+{% block sub %}Event antara HRM dengan CRM, SCM, dan Finance · 50 catatan terbaru{% endblock %}
 {% block isi %}
-<div class="head"><div><h1>Integrasi modul</h1><p class="sub">Event antara HRM dan modul lain. 50 catatan terbaru.</p></div>
-  <div class="sp"></div>
-  {% if jumlah.gagal %}<form method="post" action="/integrasi/kirim-ulang" data-sibuk><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn s">{{ ikon('refresh') }}Kirim ulang yang gagal</button></form>{% endif %}
+<div class="grid k4">
+  {% for m in modul if m.modul in ('CRM', 'FINANCE', 'SCM') %}
+    {{ k.kpi(nama_modul(m.modul), 'link' if m.modul == 'CRM' else ('money' if m.modul == 'FINANCE' else 'doc'), m.masuk + m.keluar, 'event',
+        k.tren('down', m.gagal ~ ' gagal') if m.gagal else (k.tren('up', 'Tersambung') if m.terakhir else k.tren('', 'Lewat Semua' if m.modul == 'SCM' else 'Belum ada')),
+        ('terakhir ' ~ tgl(m.terakhir) ~ ' ' ~ jam(m.terakhir)) if m.terakhir else ('menerima employee.* lewat Semua modul' if m.modul == 'SCM' else 'belum ada event')) }}
+  {% endfor %}
+  {{ k.kpi('Gagal terkirim', 'alert', gagal.total, '',
+      k.tren('down', kode_galat(gagal.galat), 'turun') if gagal.total else k.tren('up', 'Semua terkirim'),
+      (gagal.dicoba ~ ' dicoba ulang, ' ~ gagal.berhenti ~ ' berhenti') if gagal.total else 'tidak ada yang tertahan',
+      k.segs([(gagal.dicoba, 'var(--bad)'), (gagal.berhenti, 'var(--warn)')]) if gagal.total else '', 'bad' if gagal.total else '') }}
 </div>
 
-<div class="strip" style="--n:{{ modul|length }}">{% for m in modul %}
-  <div><div class="k">{{ nama_modul(m.modul) }}</div>
-    <div class="v-pil">{% if m.gagal %}{{ k.pil('bad', m.gagal ~ ' gagal') }}{% elif m.terakhir %}{{ k.pil('ok', 'Tersambung') }}{% else %}{{ k.pil('', 'Belum ada event') }}{% endif %}</div>
-    <div class="d">{{ m.hari_ini }} event hari ini</div></div>
-{% endfor %}</div>
+{% if gagal.total and '404' in (gagal.galat or '') %}
+<div class="note warn" role="status">{{ ikon('alert') }}<span>Webhook modul lain menjawab <b>HTTP 404</b> untuk event yang gagal. Biasanya alamat webhook di <b>.env</b> belum sama dengan endpoint <b>/api/v1/events</b> milik kelompok lain.</span></div>
+{% endif %}
 
-<section class="card mt">
-  <div class="card-h saring">
-    <form method="get" action="/integrasi" class="seg" role="group" aria-label="Saring event">
-      <input type="hidden" name="q" value="{{ cari }}">
+<section class="card">
+  <div class="toolbar"><h2>Log event</h2>
+    <nav class="seg" aria-label="Saring event">
       {% for kunci, label in [('semua', 'Semua'), ('gagal', 'Gagal'), ('masuk', 'Masuk'), ('keluar', 'Keluar')] %}
-        <button class="chip" name="f" value="{{ kunci }}" aria-pressed="{{ 'true' if saring == kunci else 'false' }}">{{ label }}<span class="n">{{ jumlah[kunci] }}</span></button>
+        <a href="/integrasi?f={{ kunci }}{% if cari %}&q={{ cari|urlencode }}{% endif %}" aria-current="{{ 'true' if saring == kunci else 'false' }}">{{ label }}<span class="n">{{ jumlah[kunci] }}</span></a>
       {% endfor %}
-    </form>
-    <span class="sp"></span>
-    <form method="get" action="/integrasi" class="input-w" role="search">
+    </nav>
+    <form method="get" action="/integrasi" role="search">
       <input type="hidden" name="f" value="{{ saring }}">
-      {{ ikon('search') }}<input class="input" name="q" value="{{ cari }}" placeholder="Cari event atau modul" aria-label="Cari event atau modul">
+      <label class="cari">{{ ikon('search') }}<input name="q" value="{{ cari }}" placeholder="Cari event, modul, atau ID" aria-label="Cari event, modul, atau ID"></label>
     </form>
+    {% if jumlah.gagal %}<form method="post" action="/integrasi/kirim-ulang" data-sibuk><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn p sm">{{ ikon('refresh') }}Kirim ulang yang gagal</button></form>{% endif %}
   </div>
-  <div class="tbl-wrap"><table class="tbl mt-s">
-    <thead><tr><th>Waktu</th><th>Arah</th><th>Event</th><th>Modul</th><th>Status</th></tr></thead>
+  <div class="tbl-wrap"><table class="tbl">
+    <thead><tr><th class="num">#</th><th>Event</th><th>Arah</th><th>Modul</th><th>Referensi</th><th>Waktu</th><th class="r">Percobaan</th><th>Status</th></tr></thead>
     <tbody>{% for e in events %}
-      <tr>
-        <td class="mono">{{ tgl(e.dibuat_pada) }} {{ jam(e.dibuat_pada) }}</td>
-        <td>{{ 'Masuk' if e.arah == 'MASUK' else 'Keluar' }}</td>
-        <td class="mono">{{ e.jenis_event }}</td>
+      <tr><td class="num">{{ loop.index }}</td>
+        <td><b>{{ e.jenis_event }}</b>{% if e.pesan_galat and e.status_proses in ('GAGAL', 'DEAD_LETTER') %}<div class="kecil" style="color:var(--bad)">{{ e.pesan_galat }}</div>{% endif %}</td>
+        <td><span class="arah{{ ' masuk' if e.arah == 'MASUK' }}">{{ 'Masuk' if e.arah == 'MASUK' else 'Keluar' }}</span></td>
         <td>{{ nama_modul(e.modul_mitra) }}</td>
-        <td>{{ k.pil_status(e.status_proses) }}{% if e.jumlah_percobaan and e.status_proses not in ('TERKIRIM', 'DIPROSES') %}<div class="faint kecil">percobaan ke-{{ e.jumlah_percobaan }}{% if e.coba_lagi_pada %} · dicoba lagi {{ jam(e.coba_lagi_pada) }}{% endif %}</div>{% endif %}</td>
-      </tr>
+        <td class="code">{{ e.referensi_id or '–' }}</td>
+        <td class="muted">{{ tgl(e.dibuat_pada) }} {{ jam(e.dibuat_pada) }}</td>
+        <td class="r">{{ e.jumlah_percobaan or '–' }}{% if e.coba_lagi_pada and e.status_proses == 'GAGAL' %}<div class="faint kecil">lagi {{ jam(e.coba_lagi_pada) }}</div>{% endif %}</td>
+        <td>{{ k.pil_status(e.status_proses) }}</td></tr>
     {% else %}
-      <tr><td colspan="5">{{ k.kosong('Tidak ada event yang cocok', 'Coba kata lain atau pilih saringan Semua.', 'search', 'netral') }}</td></tr>
+      <tr><td colspan="8">{{ k.kosong('Tidak ada event yang cocok', 'Coba kata lain atau pilih saringan Semua.', 'search', 'netral') }}</td></tr>
     {% endfor %}</tbody>
   </table></div>
 </section>
