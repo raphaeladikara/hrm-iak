@@ -95,3 +95,30 @@ def test_tab_hp_hanya_berisi_menu_yang_boleh():
 def test_grup_menu_urut():
     grup = [g for g, _ in menu.grup_menu(frozenset({"KARYAWAN", "STAF_HR"}))]
     assert grup == ["", "Saya", "Kelola", "Sistem"]
+
+
+from datetime import date, datetime, time, timezone
+from decimal import Decimal
+
+from hrm_api.web import tampilan
+
+
+def test_format_indonesia():
+    assert tampilan.rupiah(6432209) == "Rp6.432.209"
+    assert tampilan.rupiah(-327906) == "−Rp327.906"
+    assert tampilan.angka(Decimal("4.00")) == "4"
+    assert tampilan.angka(Decimal("1.5")) == "1,5"
+    assert tampilan.tgl(date(2026, 11, 24)) == "24 Nov"
+    assert tampilan.tgl_panjang(date(2026, 11, 24)) == "Selasa, 24 November 2026"
+    assert tampilan.jam(time(8, 0)) == "08.00"
+    assert tampilan.jam(datetime(2026, 11, 24, 0, 52, tzinfo=timezone.utc)) == "07.52"
+    assert tampilan.hari_singkat(date(2026, 11, 24)) == "Sel"
+    assert tampilan.inisial("Rina Marlina") == "RM"
+    assert tampilan.inisial("Hendra") == "H"
+
+
+def test_status_dan_ikon():
+    assert tampilan.status("DISETUJUI") == ("ok", "Disetujui")
+    assert tampilan.status("KODE_BARU") == ("", "Kode baru")
+    assert "<svg" in tampilan.ikon("home")
+    assert 1 <= tampilan.lajur("EMP-0042") <= 6
