@@ -1,0 +1,42 @@
+{% extends "dasar.html" %}
+{% import "_komponen.html" as k %}
+{% block isi %}
+{% if not periode %}
+<div class="head"><div><h1>Payroll</h1><p class="sub">{{ tgl_panjang(hari) }}</p></div></div>
+<section class="card">{{ k.kosong('Belum ada periode payroll', 'Periode dibuat dari halaman Periode payroll.', 'money', 'netral') }}</section>
+{% else %}
+<div class="head"><div>
+  <h1>Payroll {{ periode.kode_periode }}</h1>
+  <p class="sub">{{ tgl(periode.periode_mulai) }} – {{ tgl(periode.periode_akhir) }} {{ periode.periode_akhir.year }} · dibayar {{ tgl(periode.tgl_bayar_rencana) }}</p>
+</div><div class="sp"></div>{{ k.pil_status(periode.status_periode) }}</div>
+
+<section class="card">{{ k.kartu_h('Tahap periode', '/payroll', 'Buka periode') }}
+  <ol class="pipe">{% for t in tahap %}
+    <li class="{{ t.keadaan }}"><div class="node"><span class="dot">{% if t.keadaan == 'done' %}{{ ikon('ok') }}{% else %}{{ loop.index }}{% endif %}</span><span class="ln"></span></div><b>{{ t.judul }}</b><span>{{ t.ket }}</span></li>
+  {% endfor %}</ol>
+  {% if saya_penghitung %}<div class="note mt">{{ ikon('info') }}<span>Anda yang menghitung periode ini, jadi Anda tidak bisa menyetujuinya. Database menolak persetujuan dari penghitung yang sama.</span></div>{% endif %}
+</section>
+
+<div class="mt">{{ k.strip([
+  ('Karyawan dihitung', ringkas.orang, '', ''),
+  ('Gaji kotor', rupiah(ringkas.bruto), '', ''),
+  ('Gaji bersih', rupiah(ringkas.bersih), '', ''),
+  ('Lembur disetujui', angka(lembur_jam) ~ '<small>jam</small>', 'dalam periode ini', ''),
+]) }}</div>
+
+<section class="card mt">{{ k.kartu_h('Masukan dari lembur dan Finance', '/payroll', 'Semua masukan') }}
+  {% if masukan %}<div class="tbl-wrap"><table class="tbl mt-s">
+    <thead><tr><th>Karyawan</th><th>Komponen</th><th>Sumber</th><th class="r">Nilai</th></tr></thead>
+    <tbody>{% for m in masukan %}
+      <tr>
+        <td><div class="who">{{ k.av(m.nama, m.karyawan_id, 'sm') }}<div><b>{{ m.nama }}</b><span class="mono">{{ m.karyawan_id }}</span></div></div></td>
+        <td>{{ m.nama_komponen }}{% if m.keterangan %}<div class="faint kecil">{{ m.keterangan }}</div>{% endif %}</td>
+        <td>{{ k.pil('info', 'Finance') if m.sumber_komponen == 'FINANCE' else k.pil('', 'Lembur') }}</td>
+        <td class="r money">{{ rupiah(-m.nominal if m.jenis_komponen == 'POTONGAN' else m.nominal) }}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}{{ k.kosong('Belum ada masukan', 'Lembur yang disetujui dan komisi atau pinjaman dari Finance muncul di sini.', 'doc', 'netral') }}{% endif %}
+</section>
+{% endif %}
+{% endblock %}

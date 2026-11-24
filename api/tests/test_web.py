@@ -102,3 +102,28 @@ def test_token_api_tidak_bisa_jadi_sesi_dan_sebaliknya(client):
     token_web = client.cookies.get("hrm_sesi")
     r = client.get("/api/v1/departments", headers={"Authorization": "Bearer " + token_web})
     assert r.status_code == 401
+
+
+def test_beranda_tiap_peran(client):
+    harapan = {"rina": "Absen hari ini", "teguh": "Menunggu keputusan Anda", "lina": "Beranda SDM",
+               "dimas": "Tahap periode", "sari": "Integrasi modul"}
+    for u, teks in harapan.items():
+        masuk(client, u)
+        r = client.get("/")
+        assert r.status_code == 200, u
+        assert teks in r.text, u
+
+
+def test_beranda_kosong_tetap_tampil(client):
+    if not kueri.karyawan_punya_akun("EMP-0001"):
+        kueri.buat_akun("EMP-0001", "hendra", PW, ["KARYAWAN"])
+    masuk(client, "hendra")
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "Belum ada pengajuan" in r.text and "Belum ada jadwal" in r.text
+
+
+def test_dua_peran_melihat_gabungan_menu(client):
+    masuk(client, "teguh")
+    html = client.get("/").text
+    assert 'href="/absensi-saya"' in html and 'href="/persetujuan"' in html

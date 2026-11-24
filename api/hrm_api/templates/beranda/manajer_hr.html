@@ -1,0 +1,45 @@
+{% extends "dasar.html" %}
+{% import "_komponen.html" as k %}
+{% block isi %}
+<div class="head"><div>
+  <h1>Selamat {{ salam() }}, {{ pengguna.nama.split(' ')[0] }}</h1>
+  <p class="sub">{{ tgl_panjang(hari) }}</p>
+</div></div>
+
+{% if periode %}
+<section class="card" aria-labelledby="h-pay">
+  <div class="card-h"><h2 id="h-pay">Payroll {{ periode.kode_periode }}{{ ' siap disetujui' if periode.status_periode == 'CALCULATED' else '' }}</h2><span class="sp"></span>{{ k.pil_status(periode.status_periode) }}</div>
+  <div class="mt">{{ k.strip([
+    ('Gaji kotor', rupiah(ringkas.bruto), '', ''),
+    ('Gaji bersih', rupiah(ringkas.bersih), '', ''),
+    ('Biaya perusahaan', rupiah(ringkas.biaya), 'gaji kotor + iuran perusahaan', ''),
+    ('Karyawan dihitung', ringkas.orang, '', ''),
+  ], 'strip-dalam') }}</div>
+  {% if periode.status_periode == 'CALCULATED' %}
+    {% if saya_penghitung %}
+      <div class="note mt">{{ ikon('info') }}<span>Anda yang menghitung periode ini, jadi persetujuan harus dilakukan Manajer HR lain.</span></div>
+    {% else %}
+      <div class="aksi"><a class="btn p" href="/keputusan">{{ ikon('send') }}Tinjau dan setujui</a><a class="btn s" href="/payroll">Rincian per pusat biaya</a></div>
+    {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="grid g-2 mt rata-atas">
+  <section class="card">{{ k.kartu_h('Keputusan lain', '/keputusan') }}
+    {% if keputusan %}<div class="list">{% for r in keputusan %}
+      <div class="row">{{ k.av(r.nama, r.karyawan_id) }}
+        <div class="t"><b>{{ r.judul }} · {{ r.nama }}</b><span>{{ r.ket }} {{ tgl(r.tanggal) }} {{ r.tanggal.year }}</span></div>
+        <a class="btn s sm" href="/keputusan">Tinjau</a></div>
+    {% endfor %}</div>
+    {% else %}{{ k.kosong('Tidak ada keputusan yang menunggu', 'Cuti tahap 2 dan kontrak yang hampir habis muncul di sini.') }}{% endif %}
+  </section>
+
+  <section class="card">{{ k.kartu_h('Integrasi modul', '/integrasi', 'Log event') }}
+    <div class="list">{% for m in integrasi %}
+      <div class="row"><div class="t"><b>{{ nama_modul(m.modul) }}</b><span>{% if m.terakhir %}Terakhir {{ tgl(m.terakhir) }} {{ jam(m.terakhir) }}{% else %}Belum ada event{% endif %}</span></div>
+        {% if m.gagal %}{{ k.pil('bad', m.gagal ~ ' gagal') }}{% elif m.terakhir %}{{ k.pil('ok', 'Tersambung') }}{% else %}{{ k.pil('', 'Belum ada') }}{% endif %}</div>
+    {% endfor %}</div>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "dasar.html" %}
+{% import "_komponen.html" as k %}
+{% block isi %}
+<div class="head"><div><h1>Beranda SDM</h1><p class="sub">{{ tgl_panjang(hari) }}</p></div>
+  <div class="sp"></div><a class="btn p" href="/karyawan">{{ ikon('plus') }}Tambah karyawan</a></div>
+
+{{ k.strip([
+  ('Karyawan aktif', ringkas.aktif, ringkas.departemen ~ ' departemen', ''),
+  ('Hadir hari ini', ringkas.hadir ~ '<small>dari ' ~ ringkas.aktif ~ '</small>', 'sudah absen masuk', ''),
+  ('Cuti menunggu', ringkas.cuti_menunggu, 'diajukan atau tahap 2', ''),
+  ('Event integrasi gagal', ringkas.event_gagal, 'buka Integrasi modul' if ringkas.event_gagal else 'semua terkirim', 'bad' if ringkas.event_gagal else ''),
+]) }}
+
+<div class="grid g-2 mt rata-atas">
+  <section class="card">{{ k.kartu_h('Perlu ditindak') }}
+    {% if tindak %}<div class="list">{% for r in tindak %}
+      <div class="row">{{ k.av(r.nama, r.karyawan_id) }}
+        <div class="t"><b>{{ r.judul }}</b><span>{{ r.ket }} {{ tgl(r.tanggal) }} {{ r.tanggal.year }}</span></div>
+        {% if r.sisa_hari is not none %}{{ k.pil('warn', r.sisa_hari ~ ' hari') }}{% endif %}</div>
+    {% endfor %}</div>
+    {% else %}{{ k.kosong('Tidak ada yang perlu ditindak', 'Onboarding, koreksi absen, kontrak, dan sertifikat yang hampir habis muncul di sini.') }}{% endif %}
+  </section>
+
+  <section class="card">{{ k.kartu_h('Karyawan per departemen') }}
+    <table class="tbl mt-s">
+      <thead><tr><th>Departemen</th><th class="r">Orang</th><th class="lebar-meter"><span class="sr">Proporsi</span></th></tr></thead>
+      <tbody>{% for d in departemen %}
+        <tr><td>{{ d.nama_departemen }}</td><td class="r money">{{ d.jumlah }}</td><td><div class="meter"><i style="width:{{ d.jumlah / dep_maks * 100 }}%"></i></div></td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

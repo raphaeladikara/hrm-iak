@@ -1,0 +1,34 @@
+{% extends "dasar.html" %}
+{% import "_komponen.html" as k %}
+{% block isi %}
+<div class="head"><div>
+  <h1>Selamat {{ salam() }}, {{ pengguna.nama.split(' ')[0] }}</h1>
+  <p class="sub">{{ tgl_panjang(hari) }} · Tim Anda, {{ tim|length }} orang</p>
+</div><div class="sp"></div><a class="btn s" href="/absensi-saya">{{ ikon('clock') }}Absensi saya</a></div>
+
+{{ k.strip([
+  ('Hadir hari ini', hadir ~ '<small>dari ' ~ tim|length ~ '</small>', (jumlah_cuti ~ ' orang cuti') if jumlah_cuti else 'tidak ada yang cuti', ''),
+  ('Menunggu keputusan Anda', antrean|length, 'pengajuan cuti dan lembur', ''),
+  ('Lembur tim bulan ini', angka(lembur_jam) ~ '<small>jam</small>', 'yang sudah disetujui', ''),
+]) }}
+
+<div class="grid g-21 mt rata-atas">
+  <section class="card">{{ k.kartu_h('Menunggu keputusan Anda', '/persetujuan') }}
+    {% if antrean %}<div class="list">{% for a in antrean %}
+      <div class="row">{{ k.av(a.nama, a.karyawan_id) }}
+        <div class="t"><b>{{ a.nama }} · {{ a.judul }}</b><span>{{ tgl(a.tanggal) }}{% if a.sampai != a.tanggal %}–{{ tgl(a.sampai) }}{% endif %}{% if a.alasan %} · {{ a.alasan }}{% endif %}</span></div>
+        <a class="btn s sm" href="/persetujuan">Tinjau</a></div>
+    {% endfor %}</div>
+    {% else %}{{ k.kosong('Semua pengajuan sudah diputuskan', 'Pengajuan baru dari tim akan muncul di sini.') }}{% endif %}
+  </section>
+
+  <section class="card">{{ k.kartu_h('Kehadiran tim', '/tim') }}
+    {% if tim %}<div class="list">{% for t in tim %}
+      <div class="row">{{ k.av(t.nama, t.karyawan_id, 'sm') }}
+        <div class="t"><b>{{ t.nama }}</b><span>{% if t.cuti %}Sedang cuti{% elif t.jam_masuk %}Masuk {{ jam(t.jam_masuk) }}{% else %}Belum absen{% endif %}</span></div>
+        {% if t.cuti %}{{ k.pil('leave', 'Cuti') }}{% elif t.status_absensi %}{{ k.pil_status(t.status_absensi) }}{% else %}{{ k.pil_status('BELUM') }}{% endif %}</div>
+    {% endfor %}</div>
+    {% else %}{{ k.kosong('Belum ada anggota tim', 'Anggota tim diatur lewat kolom atasan di data karyawan.', 'team', 'netral') }}{% endif %}
+  </section>
+</div>
+{% endblock %}

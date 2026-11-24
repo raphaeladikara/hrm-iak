@@ -130,3 +130,212 @@ def daftar_akun():
          where k.status_kerja in ('ONBOARDING', 'PROBATION', 'AKTIF')
          group by k.karyawan_id, j.nama_jabatan, p.pengguna_id
          order by p.pengguna_id is null, k.nama_lengkap""")
+
+
+# ---------- Penghitung angka di menu ----------
+
+def antrean_atasan(p):
+    return db.semua("""
+        select * from (
+          select 'cuti' as jenis, c.cuti_id as id, k.karyawan_id, k.nama_lengkap as nama,
+                 jc.nama_jenis || ' ' || replace(trim_scale(c.durasi_hari)::text, '.', ',') || ' hari' as judul,
+                 c.tgl_mulai as tanggal, c.tgl_akhir as sampai, c.alasan, c.tgl_pengajuan as diajukan
+            from hrm.cuti c
+            join hrm.jenis_cuti jc using (jenis_cuti_id)
+            join hrm.karyawan k using (karyawan_id)
+           where k.atasan_id = %(k)s and c.status_pengajuan = 'DIAJUKAN'
+          union all
+          select 'lembur', l.lembur_id, k.karyawan_id, k.nama_lengkap,
+                 'Lembur ' || replace(trim_scale(l.total_jam)::text, '.', ',') || ' jam',
+                 l.tanggal, l.tanggal, l.alasan, l.jam_mulai
+            from hrm.lembur l
+            join hrm.karyawan k using (karyawan_id)
+           where k.atasan_id = %(k)s and l.status_pengajuan = 'DIAJUKAN'
+        ) x order by diajukan""", {"k": p.karyawan_id})
+
+
+def _n(sql, params=()):
+    return db.satu(sql, params)["n"]
+
+
+HITUNG = {
+    "antrean_atasan": lambda p: len(antrean_atasan(p)),
+    "keputusan_manajer": lambda p: _n("""select (select count(*) from hrm.cuti where status_pengajuan = 'DISETUJUI_TAHAP_1')
+                                              + (select count(*) from hrm.periode_payroll where status_periode = 'CALCULATED') as n"""),
+    "cuti_menunggu": lambda p: _n("""select count(*) as n from hrm.cuti
+                                      where status_pengajuan in ('DIAJUKAN', 'DISETUJUI_TAHAP_1')"""),
+    "event_gagal": lambda p: _n("""select count(*) as n from hrm.catatan_event
+                                    where arah = 'KELUAR' and status_proses in ('GAGAL', 'DEAD_LETTER')"""),
+}
+
+
+def angka_menu(p):
+    from .menu import menu_untuk
+    return {m.kunci: HITUNG[m.hitung](p) for m in menu_untuk(p.peran) if m.hitung}
+
+
+# ---------- Beranda ----------
+
+def beranda_karyawan(p, hari):
+    k = p.karyawan_id
+    return {
+        "absen": db.satu("""select jam_masuk, jam_pulang, status_absensi from hrm.absensi
+                             where karyawan_id = %s and tgl_absensi = %s""", (k, hari)),
+        "jadwal": db.semua("""select js.tanggal, s.nama_shift, s.jam_mulai, s.jam_selesai, js.lokasi_tugas, js.status_jadwal
+                                from hrm.jadwal_shift js join hrm.shift s using (shift_id)
+                               where js.karyawan_id = %s and js.tanggal between %s and %s
+                               order by js.tanggal""", (k, hari, hari + timedelta(days=3))),
+        "saldo": db.satu("""select sc.hak_hari, sc.terpakai_hari
+                              from hrm.saldo_cuti sc join hrm.jenis_cuti jc using (jenis_cuti_id)
+                             where sc.karyawan_id = %s and jc.kode = 'TAHUNAN' and sc.tahun = %s""", (k, hari.year)),
+        "pengajuan": db.semua("""
+            select * from (
+              select jc.nama_jenis || ' ' || replace(trim_scale(c.durasi_hari)::text, '.', ',') || ' hari' as judul,
+                     c.tgl_mulai as tanggal, c.status_pengajuan as status, c.tgl_pengajuan as waktu
+                from hrm.cuti c join hrm.jenis_cuti jc using (jenis_cuti_id) where c.karyawan_id = %(k)s
+              union all
+              select 'Lembur ' || replace(trim_scale(l.total_jam)::text, '.', ',') || ' jam',
+                     l.tanggal, l.status_pengajuan, l.jam_mulai
+                from hrm.lembur l where l.karyawan_id = %(k)s
+            ) x order by waktu desc limit 3""", {"k": k}),
+        "slip": db.satu("""select pp.kode_periode, pp.tgl_bayar_rencana, pk.total_pendapatan, pk.total_potongan, pk.gaji_bersih
+                             from hrm.slip_gaji sg
+                             join hrm.payroll_karyawan pk using (payroll_karyawan_id)
+                             join hrm.periode_payroll pp using (periode_payroll_id)
+                            where pk.karyawan_id = %s and sg.status_terbit = 'TERBIT'
+                            order by pp.periode_akhir desc limit 1""", (k,)),
+        "sertifikat": db.semua("""select nama_sertifikat, tgl_kedaluwarsa, tgl_kedaluwarsa - %s as sisa_hari
+                                    from hrm.sertifikat
+                                   where karyawan_id = %s and status_sertifikat = 'AKTIF' and tgl_kedaluwarsa <= %s
+                                   order by tgl_kedaluwarsa""", (hari, k, hari + timedelta(days=60))),
+    }
+
+
+def beranda_atasan(p, hari):
+    tim = db.semua("""
+        select k.karyawan_id, k.nama_lengkap as nama, a.jam_masuk, a.status_absensi,
+               exists (select 1 from hrm.cuti c where c.karyawan_id = k.karyawan_id
+                          and c.status_pengajuan = 'DISETUJUI' and %(h)s between c.tgl_mulai and c.tgl_akhir) as cuti
+          from hrm.karyawan k
+          left join hrm.absensi a on a.karyawan_id = k.karyawan_id and a.tgl_absensi = %(h)s
+         where k.atasan_id = %(k)s and k.status_kerja in ('AKTIF', 'PROBATION')
+         order by k.nama_lengkap""", {"k": p.karyawan_id, "h": hari})
+    lembur = db.satu("""select coalesce(sum(l.total_jam), 0) as jam
+                          from hrm.lembur l join hrm.karyawan k using (karyawan_id)
+                         where k.atasan_id = %s and l.status_pengajuan = 'DISETUJUI'
+                           and date_trunc('month', l.tanggal) = date_trunc('month', %s::date)""",
+                     (p.karyawan_id, hari))["jam"]
+    return {"tim": tim, "antrean": antrean_atasan(p), "lembur_jam": lembur,
+            "hadir": sum(1 for t in tim if t["jam_masuk"]), "jumlah_cuti": sum(1 for t in tim if t["cuti"])}
+
+
+def beranda_staf_hr(p, hari):
+    ringkas = db.satu("""
+        select (select count(*) from hrm.karyawan where status_kerja in ('AKTIF', 'PROBATION')) as aktif,
+               (select count(*) from hrm.departemen) as departemen,
+               (select count(*) from hrm.absensi where tgl_absensi = %(h)s and jam_masuk is not null) as hadir,
+               (select count(*) from hrm.cuti where status_pengajuan in ('DIAJUKAN', 'DISETUJUI_TAHAP_1')) as cuti_menunggu,
+               (select count(*) from hrm.catatan_event
+                 where arah = 'KELUAR' and status_proses in ('GAGAL', 'DEAD_LETTER')) as event_gagal""", {"h": hari})
+    tindak = db.semua("""
+        select * from (
+          select 1 as urut, k.karyawan_id, k.nama_lengkap as nama, 'Onboarding ' || k.nama_lengkap as judul,
+                 'Mulai' as ket, o.tgl_mulai as tanggal, null::int as sisa_hari
+            from hrm.onboarding o join hrm.karyawan k using (karyawan_id) where o.status_proses = 'BERJALAN'
+          union all
+          select 2, k.karyawan_id, k.nama_lengkap, 'Koreksi absen ' || k.nama_lengkap, 'Untuk tanggal', ka.tanggal, null
+            from hrm.koreksi_absensi ka join hrm.karyawan k using (karyawan_id) where ka.status_koreksi = 'DIAJUKAN'
+          union all
+          select 3, k.karyawan_id, k.nama_lengkap, 'Kontrak ' || kk.jenis_kontrak || ' ' || k.nama_lengkap,
+                 'Berakhir', kk.tgl_akhir, kk.tgl_akhir - %(h)s
+            from hrm.kontrak_kerja kk join hrm.karyawan k using (karyawan_id)
+           where kk.tgl_akhir between %(h)s and %(batas)s
+          union all
+          select 4, k.karyawan_id, k.nama_lengkap, s.nama_sertifikat || ' ' || k.nama_lengkap,
+                 'Berakhir', s.tgl_kedaluwarsa, s.tgl_kedaluwarsa - %(h)s
+            from hrm.sertifikat s join hrm.karyawan k using (karyawan_id)
+           where s.status_sertifikat = 'AKTIF' and s.tgl_kedaluwarsa between %(h)s and %(batas)s
+        ) x order by urut, sisa_hari nulls first limit 8""", {"h": hari, "batas": hari + timedelta(days=60)})
+    dep = db.semua("""select nama_departemen, jumlah_karyawan_aktif as jumlah from hrm.v_departemen
+                       order by jumlah_karyawan_aktif desc, nama_departemen""")
+    return {"ringkas": ringkas, "tindak": tindak, "departemen": dep,
+            "dep_maks": max([d["jumlah"] for d in dep] + [1])}
+
+
+TAHAP = [("DRAFT", "Draf", "Data absensi dan lembur dikumpulkan"), ("CALCULATED", "Dihitung", "Staf Payroll"),
+         ("HR_APPROVED", "Disetujui HR", "Manajer HR"), ("FINANCE_APPROVED", "Disetujui Finance", "Manajer Keuangan"),
+         ("PAID", "Dibayar", "Kabar dari Finance")]
+
+
+def tahap_periode(status):
+    urut = [t[0] for t in TAHAP]
+    selesai = len(TAHAP) - 1 if status == "LOCKED" else -1 if status == "DRAFT" else urut.index(status)
+    return [{"judul": j, "ket": ket, "keadaan": "done" if n <= selesai else ("now" if n == selesai + 1 else "")}
+            for n, (_, j, ket) in enumerate(TAHAP)]
+
+
+def periode_aktif():
+    return db.satu("""select * from hrm.periode_payroll
+                       order by status_periode in ('PAID', 'LOCKED'), periode_mulai desc limit 1""")
+
+
+def _ringkas_payroll(periode_id):
+    return db.satu("""select count(*) as orang, coalesce(sum(total_pendapatan), 0) as bruto,
+                             coalesce(sum(gaji_bersih), 0) as bersih,
+                             coalesce(sum(total_pendapatan + total_beban_perusahaan), 0) as biaya
+                        from hrm.payroll_karyawan where periode_payroll_id = %s""", (periode_id,))
+
+
+def beranda_staf_payroll(p, hari):
+    per = periode_aktif()
+    if not per:
+        return {"periode": None}
+    masukan = db.semua("""
+        select k.karyawan_id, k.nama_lengkap as nama, kg.nama_komponen, kg.sumber_komponen, kg.jenis_komponen,
+               dp.nominal, dp.keterangan
+          from hrm.detail_payroll dp
+          join hrm.komponen_gaji kg using (komponen_id)
+          join hrm.payroll_karyawan pk using (payroll_karyawan_id)
+          join hrm.karyawan k on k.karyawan_id = pk.karyawan_id
+         where pk.periode_payroll_id = %s and kg.sumber_komponen in ('FINANCE', 'LEMBUR')
+         order by kg.sumber_komponen, k.nama_lengkap limit 10""", (per["periode_payroll_id"],))
+    lembur = db.satu("""select coalesce(sum(total_jam), 0) as jam from hrm.lembur
+                         where status_pengajuan = 'DISETUJUI' and tanggal between %s and %s""",
+                     (per["periode_mulai"], per["periode_akhir"]))["jam"]
+    return {"periode": per, "tahap": tahap_periode(per["status_periode"]),
+            "ringkas": _ringkas_payroll(per["periode_payroll_id"]), "masukan": masukan, "lembur_jam": lembur,
+            "saya_penghitung": per["dihitung_oleh_id"] == p.karyawan_id}
+
+
+MODUL = ["CRM", "SCM", "FINANCE"]
+
+
+def status_integrasi(hari):
+    rows = db.semua("""select modul_mitra,
+                              count(*) filter (where arah = 'KELUAR' and status_proses in ('GAGAL', 'DEAD_LETTER')) as gagal,
+                              count(*) filter (where (dibuat_pada at time zone 'Asia/Jakarta')::date = %s) as hari_ini,
+                              max(dibuat_pada) as terakhir
+                         from hrm.catatan_event group by modul_mitra""", (hari,))
+    per = {r["modul_mitra"]: r for r in rows}
+    urutan = MODUL + sorted(set(per) - set(MODUL))
+    kosong = {"gagal": 0, "hari_ini": 0, "terakhir": None}
+    return [{"modul": m, **{k: per.get(m, kosong)[k] for k in kosong}} for m in urutan]
+
+
+def beranda_manajer_hr(p, hari):
+    per = periode_aktif()
+    keputusan = db.semua("""
+        select * from (
+          select k.karyawan_id, k.nama_lengkap as nama,
+                 jc.nama_jenis || ' ' || replace(trim_scale(c.durasi_hari)::text, '.', ',') || ' hari' as judul,
+                 'Mulai' as ket, c.tgl_mulai as tanggal
+            from hrm.cuti c join hrm.jenis_cuti jc using (jenis_cuti_id) join hrm.karyawan k using (karyawan_id)
+           where c.status_pengajuan = 'DISETUJUI_TAHAP_1'
+          union all
+          select k.karyawan_id, k.nama_lengkap, 'Kontrak ' || kk.jenis_kontrak, 'Berakhir', kk.tgl_akhir
+            from hrm.kontrak_kerja kk join hrm.karyawan k using (karyawan_id)
+           where kk.tgl_akhir between %s and %s
+        ) x order by tanggal""", (hari, hari + timedelta(days=60)))
+    return {"periode": per, "ringkas": _ringkas_payroll(per["periode_payroll_id"]) if per else None,
+            "keputusan": keputusan, "integrasi": status_integrasi(hari),
+            "saya_penghitung": bool(per) and per["dihitung_oleh_id"] == p.karyawan_id}
