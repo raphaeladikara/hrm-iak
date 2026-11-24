@@ -7,21 +7,27 @@ REST API dan webhook.
 | Folder | Isi |
 |---|---|
 | `supabase/` | Skema database: 37 tabel di schema `hrm`, trigger, view, keamanan, data master. Jalankan `01` sampai `05` berurutan di SQL Editor (`06` hanya untuk demo). Lihat `supabase/README.md` |
-| `api/` | API HRM (FastAPI + psycopg). Dijalankan di laptop dan dibuka ke internet lewat ngrok. Lihat `api/README.md` |
+| `api/` | API HRM dan dashboard web (FastAPI + Jinja2 + psycopg). Dijalankan di laptop dan dibuka ke internet lewat ngrok. Lihat `api/README.md` |
+| `mockup/` | Mockup tampilan dashboard yang sudah disetujui |
+| `docs/` | Spec dan rencana implementasi |
 
 Folder `Dokumen/` (proposal, blueprint, ERD, rancangan, dan panduan integrasi) sengaja tidak
 dimasukkan ke repo. Minta file-nya ke anggota kelompok kalau belum punya.
 
 ## Mulai cepat
 
-```powershell
-cd api
-copy .env.example .env    # isi DATABASE_URL, JWT_SECRET, dan NGROK_DOMAIN
-.\jalankan.ps1           # API + tunnel ngrok
-```
+Sekali saja: salin `api/.env.example` menjadi `api/.env` lalu isi minimal `DATABASE_URL` dan
+`JWT_SECRET` (isi asli minta ke Raphael lewat chat pribadi).
 
-Pakai `.\jalankan.ps1 -Lokal` kalau hanya ingin mencoba di laptop sendiri, lalu buka
-`http://127.0.0.1:5000/docs`.
+Setelah itu cukup klik dua kali:
+
+| File | Untuk |
+|---|---|
+| `start-lokal.bat` | Mencoba dashboard di laptop sendiri. Browser terbuka otomatis di `http://127.0.0.1:5000/` |
+| `start.bat` | Sama, ditambah tunnel ngrok supaya orang lain bisa membuka lewat alamat `https://<domain>.ngrok-free.dev` |
+
+Dashboard dan API ada di alamat yang sama: `/` untuk staf HR dan karyawan, `/api/v1/...` dan `/docs`
+untuk kelompok lain. Tutup jendela hitamnya untuk mematikan.
 
 ## Aturan
 

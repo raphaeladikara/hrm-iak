@@ -60,6 +60,45 @@ Hal yang perlu diingat:
 - Supabase gratis mem-pause project yang seminggu tidak dipakai. Buka project-nya beberapa hari
   sebelum demo.
 
+## Dashboard web
+
+Dashboard dibuka di alamat yang sama dengan API: `http://127.0.0.1:5000/` di laptop, atau alamat
+ngrok untuk orang lain. `/api/v1/...` tetap untuk kelompok lain, halaman lain untuk staf HR dan karyawan.
+Tampilannya dirancang untuk desktop. Font memakai font bawaan sistem (Segoe UI di Windows, SF Pro di
+Mac), sama seperti Notion, jadi tidak ada file font yang perlu diunduh.
+
+Akun pertama:
+
+```powershell
+.venv\Scripts\python -m hrm_api.cli buat-akun EMP-0002 sari --peran KARYAWAN,MANAJER_HR
+.venv\Scripts\python -m hrm_api.cli akun-demo    # 5 akun demo, password dari DEMO_PASSWORD
+```
+
+Selebihnya akun dibuat dari halaman Akun & peran.
+
+### Menambah halaman modul
+
+1. Di `hrm_api/web/menu.py`, cari entri menu modulnya dan kosongkan `rencana` (atau tambah entri baru).
+2. Buat `hrm_api/web/<modul>.py`:
+
+   ```python
+   from fastapi import APIRouter, Depends, Request
+   from .akses import butuh_menu
+   from .tampilan import render
+
+   router = APIRouter(include_in_schema=False)
+
+   @router.get("/cuti-saya")
+   def cuti_saya(request: Request, p=Depends(butuh_menu("cuti_saya"))):
+       return render(request, "cuti/saya.html", aktif="cuti_saya")
+   ```
+
+3. Daftarkan modulnya di `pasang_web()` (`hrm_api/web/__init__.py`), sebelum `placeholder`.
+4. Buat template di `hrm_api/templates/<modul>/` yang diawali `{% extends "dasar.html" %}` lalu
+   `{% import "_komponen.html" as k %}`, dan pakai makro `k.pil`, `k.av`, `k.strip`, `k.kosong`, `k.kartu_h`.
+5. Form POST wajib membawa `<input type="hidden" name="csrf" value="{{ csrf }}">` dan route-nya
+   memanggil `cek_csrf(request, csrf)`. Setelah berhasil, kembalikan `alihkan(url, "pesan toast")`.
+
 ## Isi folder
 
 | File | Fungsi |
@@ -84,13 +123,13 @@ Kalau ada endpoint yang diubah, perbarui `openapi.json` dengan:
 
 ## Tes
 
-Tes butuh database baru yang sudah diisi file `01` sampai `06`. Jangan pakai database Supabase
-yang sedang dipakai, karena tes ini mengubah data.
-
 ```powershell
-$env:TEST_DATABASE_URL = "postgresql://postgres:password@localhost:5432/hrm_test"
-.venv\Scripts\python -m pytest -v
+.venv\Scripts\pip install -r requirements-dev.txt
+.venv\Scripts\python scripts\uji_lokal.py
 ```
+
+Tes memakai PostgreSQL sementara yang diisi `supabase/01-06`, jadi Supabase asli tidak tersentuh.
+Hasil saat ini: 54 tes lolos (17 integrasi, 15 unit web, 22 dashboard).
 
 ## Yang belum dibuat
 

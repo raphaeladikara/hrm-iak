@@ -1,10 +1,12 @@
 # Menjalankan API HRM di laptop dan membukanya ke internet lewat ngrok.
 #   .\jalankan.ps1            API + ngrok (alamat publik dibagikan ke kelompok lain)
 #   .\jalankan.ps1 -Lokal     API saja, hanya bisa dibuka dari laptop ini
+#   .\jalankan.ps1 -Buka      sekalian buka dashboard di browser begitu siap
 # Tekan Ctrl+C untuk berhenti. API dan ngrok ikut dimatikan.
 param(
     [int]$Port = 5000,
-    [switch]$Lokal
+    [switch]$Lokal,
+    [switch]$Buka
 )
 
 $ErrorActionPreference = "Stop"
@@ -48,7 +50,9 @@ try {
     }
     if (-not $siap) { throw "API tidak menjawab /api/v1/health setelah 30 detik." }
 
-    Write-Host "Lokal : http://127.0.0.1:$Port/docs"
+    Write-Host "Dashboard : http://127.0.0.1:$Port/"
+    Write-Host "API docs  : http://127.0.0.1:$Port/docs"
+    if ($Buka) { Start-Process "http://127.0.0.1:$Port/" }
 
     if ($Lokal) {
         Write-Host "Mode lokal. Tekan Ctrl+C untuk berhenti."
