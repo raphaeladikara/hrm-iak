@@ -11,10 +11,9 @@ Worker pengirim event ikut berjalan di dalam proses API, jadi cukup satu perinta
 ## Persiapan (sekali saja)
 
 1. Jalankan `../supabase/01` sampai `05` di SQL Editor Supabase (`06` hanya untuk demo).
-2. Buat role `hrm_app` dengan blok di bagian bawah `04_keamanan.sql` (ganti password dulu).
-3. Salin `.env.example` menjadi `.env`, lalu isi minimal `DATABASE_URL` dan `JWT_SECRET`.
-   `DATABASE_URL` wajib memakai Transaction pooler Supabase (port 6543).
-4. Pasang ngrok dan sambungkan ke akun gratis (daftar di ngrok.com, ambil authtoken di dashboard):
+2. Salin `.env.example` menjadi `.env`, lalu isi minimal `DATABASE_URL` dan `JWT_SECRET`.
+   `DATABASE_URL` diambil dari Supabase > Connect > Transaction pooler (port 6543).
+3. Pasang ngrok dan sambungkan ke akun gratis (daftar di ngrok.com, ambil authtoken di dashboard):
 
 ```powershell
 winget install ngrok.ngrok

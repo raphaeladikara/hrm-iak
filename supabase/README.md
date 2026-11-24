@@ -9,7 +9,7 @@ Buka Supabase, pilih **SQL Editor**, lalu jalankan file satu per satu sesuai uru
 | `01_skema.sql` | 37 tabel di schema `hrm`, constraint, index | Ya |
 | `02_aturan_dan_trigger.sql` | Pemisahan tugas, alur status payroll, kunci payroll setelah disetujui | Ya |
 | `03_view_dan_fungsi.sql` | View dan fungsi untuk endpoint API, outbox event otomatis | Ya |
-| `04_keamanan.sql` | Menutup schema `hrm` dari `anon` dan `authenticated`, menyalakan RLS. Bagian role `hrm_app` dijalankan manual setelah password diganti | Ya |
+| `04_keamanan.sql` | Menutup schema `hrm` dari `anon` dan `authenticated`, menyalakan RLS di semua tabel | Ya |
 | `05_data_master.sql` | Departemen, jabatan, area, shift, jenis cuti, komponen gaji, matriks approval | Ya |
 | `06_data_contoh.sql` | Data karyawan contoh dan payroll Rina (EMP-0042) dari blueprint | Untuk demo saja |
 
