@@ -88,7 +88,7 @@ def pasang_penanganan(app: FastAPI):
         return _galat(request, 500, "INTERNAL_ERROR", "Terjadi gangguan di server HRM")
 
 
-# ---------- Persetujuan cuti dan lembur (tahap 1: atasan langsung atau delegasinya) ----------
+# ---------- Aturan bisnis dashboard ----------
 
 class GagalPutus(Exception):
     """Keputusan ditolak karena aturan bisnis. Pesannya ditampilkan ke pengguna apa adanya."""

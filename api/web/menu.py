@@ -42,6 +42,7 @@ MENU = [
     _m("cuti", "Pengajuan cuti & lembur", "leave", "/cuti", {"STAF_HR"}, "Kelola", "cuti_menunggu"),
     _m("kinerja", "Kinerja & sertifikat", "badge", "/kinerja", {"STAF_HR", "MANAJER_HR"}, "Kelola"),
     _m("rekrut", "Rekrutmen", "doc", "/rekrutmen", {"STAF_HR"}, "Kelola"),
+    _m("master", "Data master", "slider", "/data-master", {"STAF_HR", "MANAJER_HR"}, "Kelola"),
     _m("payroll", "Periode payroll", "money", "/payroll", {"STAF_PAYROLL", "MANAJER_HR"}, "Payroll"),
     _m("komponen", "Komponen gaji", "slider", "/komponen-gaji", {"STAF_PAYROLL"}, "Payroll"),
     _m("slip_semua", "Slip semua karyawan", "doc", "/slip", {"STAF_PAYROLL"}, "Payroll"),

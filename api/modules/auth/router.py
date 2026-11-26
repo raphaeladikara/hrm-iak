@@ -2,7 +2,13 @@
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
-from core.sesi import COOKIE_SESI, DURASI_DETIK, buat_token_sesi, cek_password
+from core.sesi import (
+    COOKIE_SESI,
+    DURASI_DETIK,
+    buat_token_sesi,
+    cek_password,
+    perlu_hash_ulang,
+)
 from modules.akun import services as akun_services
 from web import menu
 from web.akses import cek_csrf
@@ -45,9 +51,11 @@ def proses_masuk(request: Request, username: str = Form(""), password: str = For
     if not pembatas.boleh(u):
         return gagal("Terlalu banyak percobaan. Coba lagi dalam 10 menit.")
     row = services.pengguna_login(u)
-    if not row or not row["is_aktif"] or not cek_password(password, row["password_hash"]):
+    if not cek_password(password, row["password_hash"] if row else None) or not row["is_aktif"]:
         pembatas.catat_gagal(u)
         return gagal("Username atau password salah.")
+    if perlu_hash_ulang(row["password_hash"]):
+        akun_services.atur_password(row["pengguna_id"], password)  # scrypt lama diganti Argon2
 
     pembatas.reset(u)
     services.catat_login(row["pengguna_id"])

@@ -5,7 +5,7 @@ from core import db
 from core.errors import GagalPutus
 from modules.payroll.services import _pusat_biaya, _ringkas_payroll, periode_sebelum
 
-# ---------- Penghitung angka di menu ----------
+# ---------- Antrean persetujuan atasan ----------
 
 def antrean_atasan(p):
     """Antrean tahap 1 milik pengguna ini (lihat bagian Persetujuan di bawah)."""

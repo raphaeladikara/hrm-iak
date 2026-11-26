@@ -26,6 +26,7 @@
       {% for d in ringkas.departemen %}<option{% if d == dep_pilih %} selected{% endif %}>{{ d }}</option>{% endfor %}</select>
     <select class="pilihan" name="status" aria-label="Status kerja" onchange="this.form.submit()"><option value="">Semua status</option>
       {% for s in status_kerja %}<option value="{{ s }}"{% if s == status_pilih %} selected{% endif %}>{{ LABEL[s][1] }}</option>{% endfor %}</select>
+    <a class="btn p sm" href="/karyawan/baru">{{ ikon('plus') }}Tambah karyawan</a>
   </form>
   <div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>Nama</th><th>ID</th><th>Jabatan</th><th>Departemen</th><th>Area</th><th>Mulai kerja</th><th>Status</th></tr></thead>

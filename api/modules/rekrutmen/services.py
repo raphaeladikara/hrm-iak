@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from core import db
 from core.errors import GagalPutus
+from modules.karyawan.services import id_karyawan_berikut
 
 from .schemas import TAHAP_SELEKSI
 
@@ -53,11 +54,6 @@ def mundur(pelamar_id):
                        and status_lamaran in ('BARU', 'SELEKSI', 'DITAWARI') returning pelamar_id""", (pelamar_id,)):
         raise GagalPutus("Lamaran ini sudah selesai.")
     return "Pelamar dicatat mundur"
-
-
-def id_karyawan_berikut(conn):
-    r = conn.execute("select max(substr(karyawan_id, 5)::int) as n from hrm.karyawan").fetchone()
-    return f"EMP-{(r['n'] or 0) + 1:04d}"
 
 
 def terima_pelamar(pelamar_id, tgl_masuk, gaji, area_id, atasan_id, ptkp, saya):

@@ -36,8 +36,8 @@ def buat(request: Request, karyawan_id: str = Form(""), username: str = Form("")
     galat = None
     if not re.fullmatch(r"[a-z0-9._-]{3,30}", username):
         galat = "Username 3 sampai 30 karakter: huruf kecil, angka, titik, minus, atau garis bawah."
-    elif len(password) < 8:
-        galat = "Password awal minimal 8 karakter."
+    elif not 8 <= len(password) <= 1024:
+        galat = "Password awal 8 sampai 1024 karakter."
     elif not peran:
         galat = "Pilih minimal satu peran."
     elif services.username_dipakai(username):
@@ -79,7 +79,7 @@ def ganti_status(request: Request, pengguna_id: int, aktif: str = Form("1"), csr
 def ganti_password(request: Request, pengguna_id: int, password: str = Form(""), csrf: str = Form(""),
                    p=Depends(butuh_menu("akun"))):
     cek_csrf(request, csrf)
-    if len(password) < 8:
-        return _halaman(request, status=400, galat="Password baru minimal 8 karakter.")
+    if not 8 <= len(password) <= 1024:
+        return _halaman(request, status=400, galat="Password baru 8 sampai 1024 karakter.")
     services.atur_password(pengguna_id, password)
     return alihkan("/akun", "Password diatur ulang")

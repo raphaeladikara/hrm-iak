@@ -6,21 +6,24 @@ import time
 from collections import defaultdict, deque
 
 import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
 
 COOKIE_SESI = "hrm_sesi"
 AUD = "web"
 ISS = "hrm-web"
 DURASI_DETIK = 8 * 3600
-_N, _R, _P = 2 ** 14, 8, 1
+_ARGON = PasswordHasher()
+_N, _R, _P = 2 ** 14, 8, 1  # parameter scrypt lama, hanya untuk mengecek hash yang sudah tersimpan
+# Hash pengganti saat username tidak ditemukan, supaya waktu jawab login sama dan username tidak bisa ditebak.
+_HASH_DUMMY = _ARGON.hash(secrets.token_urlsafe(16))
 
 
 def hash_password(password):
-    salt = secrets.token_bytes(16)
-    h = hashlib.scrypt(password.encode(), salt=salt, n=_N, r=_R, p=_P, dklen=32)
-    return f"scrypt${_N}${_R}${_P}${salt.hex()}${h.hex()}"
+    return _ARGON.hash(password)
 
 
-def cek_password(password, tersimpan):
+def _cek_scrypt(password, tersimpan):
     try:
         _, n, r, p, salt, h = tersimpan.split("$")
         hitung = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt),
@@ -28,6 +31,26 @@ def cek_password(password, tersimpan):
     except (ValueError, AttributeError):
         return False
     return hmac.compare_digest(hitung.hex(), h)
+
+
+def cek_password(password, tersimpan):
+    """Argon2 untuk hash baru, scrypt untuk hash lama. tersimpan=None tetap menghitung hash (anti timing)."""
+    if len(password) > 1024:
+        return False
+    if tersimpan is None:
+        cek_password(password, _HASH_DUMMY)
+        return False
+    if tersimpan.startswith("scrypt$"):
+        return _cek_scrypt(password, tersimpan)
+    try:
+        return _ARGON.verify(tersimpan, password)
+    except (VerificationError, InvalidHashError):
+        return False
+
+
+def perlu_hash_ulang(tersimpan):
+    """True kalau hash masih scrypt atau parameter Argon2-nya sudah usang."""
+    return tersimpan.startswith("scrypt$") or _ARGON.check_needs_rehash(tersimpan)
 
 
 def buat_token_sesi(pengguna_id, secret, sekarang=None):

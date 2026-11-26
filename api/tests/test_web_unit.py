@@ -6,9 +6,26 @@ from core import sesi
 KUNCI = "k" * 40
 
 
+def test_hash_scrypt_lama_tetap_bisa_masuk_lalu_diganti_argon2():
+    import hashlib
+    salt = bytes(16)
+    h = hashlib.scrypt(b"lama123", salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+    lama = f"scrypt${2 ** 14}$8$1${salt.hex()}${h.hex()}"
+    assert sesi.cek_password("lama123", lama)
+    assert not sesi.cek_password("salah", lama)
+    assert sesi.perlu_hash_ulang(lama)
+    baru = sesi.hash_password("lama123")
+    assert baru.startswith("$argon2") and not sesi.perlu_hash_ulang(baru)
+
+
+def test_username_tidak_ada_tetap_dihitung():
+    assert not sesi.cek_password("apa saja", None)
+    assert not sesi.cek_password("x" * 2000, sesi.hash_password("x" * 2000))
+
+
 def test_hash_password_bisa_dicek():
     h = sesi.hash_password("rahasia123")
-    assert h.startswith("scrypt$")
+    assert h.startswith("$argon2id$")
     assert sesi.cek_password("rahasia123", h)
     assert not sesi.cek_password("salah", h)
     assert not sesi.cek_password("apa saja", "bukan-hash")

@@ -58,7 +58,7 @@ memblokir Supabase; coba hotspot HP, dan pastikan `DATABASE_URL` memakai port 65
 |---|---|
 | Karyawan | Absensi saya (absen masuk/pulang, koreksi), Jadwal shift, Cuti & lembur (ajukan, batalkan), Slip gaji (cetak/PDF) |
 | Atasan | Persetujuan tahap 1 cuti dan lembur, Kehadiran tim (matriks bulanan) |
-| Staf HR | Karyawan (profil, ubah data, kontrak, offboarding), Absensi & shift (atur jadwal, koreksi), Pengajuan cuti & lembur (saldo), Kinerja & sertifikat (penilaian, sertifikat, disiplin), Rekrutmen (pelamar, seleksi, terima, onboarding) |
+| Staf HR | Karyawan (tambah langsung, profil, ubah data, kontrak, offboarding), Absensi & shift (atur jadwal, koreksi), Pengajuan cuti & lembur (saldo), Kinerja & sertifikat (penilaian, sertifikat, disiplin), Rekrutmen (pelamar, seleksi, terima, onboarding), Data master (departemen, jabatan, tunjangan, area kerja) |
 | Staf Payroll | Periode payroll (buat, tarik Finance, hitung), Komponen gaji, Slip semua karyawan |
 | Manajer HR | Menunggu saya (persetujuan payroll tahap HR, cuti tahap 2) |
 | Staf HR, Manajer HR, Admin | Integrasi modul (log event, kirim ulang), Akun & peran |

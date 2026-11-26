@@ -2,13 +2,9 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-# ---------- Beranda ----------
-
 WIB = ZoneInfo("Asia/Jakarta")
 
-
 HARI3 = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
-
 
 BULAN3 = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
 

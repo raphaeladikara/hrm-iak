@@ -234,3 +234,87 @@ def test_buat_periode_dan_hak_akses(client):
     pid = db.satu("select periode_payroll_id from hrm.periode_payroll where kode_periode = 'PAY-2027-06'")["periode_payroll_id"]
     token = re.search(r'name="csrf" value="([^"]+)"', client.get("/").text).group(1)
     assert client.post(f"/payroll/{pid}/hitung", data={"csrf": token}, follow_redirects=False).status_code == 403
+
+
+# ---------- Tambah karyawan langsung dan data master ----------
+
+def _form(c, url, **data):
+    data["csrf"] = re.search(r'name="csrf" value="([^"]+)"', c.get("/").text).group(1)
+    return c.post(url, data=data, follow_redirects=False)
+
+
+def test_tambah_karyawan_langsung(client):
+    masuk(client, "lina")
+    assert "Tambah karyawan" in client.get("/karyawan/baru").text
+    jab = db.satu("select jabatan_id from hrm.jabatan order by jabatan_id limit 1")["jabatan_id"]
+    r = _form(client, "/karyawan/baru", nama="Budi Lama", nik="3201010101010001", jabatan_id=jab, area_id="",
+              atasan_id="", email="budi.lama@telkonusa.test", telepon="0812", tgl_masuk="2026-11-02",
+              jenis_kontrak="PROBATION", kontrak_akhir="", gaji=7000000, ptkp="K/1", bank="BCA", rekening="123")
+    assert r.status_code == 303, r.text[:300]
+    kid = r.headers["location"].rsplit("/", 1)[1]
+    k = db.satu("select * from hrm.karyawan where karyawan_id = %s", (kid,))
+    assert k["nama_lengkap"] == "Budi Lama" and k["status_kerja"] == "PROBATION" and k["gaji_pokok"] == 7000000
+    kk = db.satu("select * from hrm.kontrak_kerja where karyawan_id = %s", (kid,))
+    assert kk["jenis_kontrak"] == "PROBATION" and (kk["tgl_akhir"] - kk["tgl_mulai"]).days == 89
+    assert db.satu("""select 1 from hrm.catatan_event where jenis_event = 'employee.hired' and referensi_id = %s""", (kid,))
+    assert client.get(f"/karyawan/{kid}").status_code == 200
+
+    # email dobel dan PKWT tanpa tanggal akhir ditolak dengan pesan, isian tetap ada
+    r = _form(client, "/karyawan/baru", nama="Budi Dua", jabatan_id=jab, email="budi.lama@telkonusa.test",
+              tgl_masuk="2026-11-02", jenis_kontrak="PKWTT", gaji=5000000, ptkp="TK/0")
+    assert r.status_code == 422 and "sudah dipakai" in r.text and "Budi Dua" in r.text
+    r = _form(client, "/karyawan/baru", nama="Budi Tiga", jabatan_id=jab, tgl_masuk="2026-11-02",
+              jenis_kontrak="PKWT", gaji=5000000, ptkp="TK/0", onboarding="1")
+    assert r.status_code == 422 and "tanggal akhir" in r.text
+
+
+def test_tambah_karyawan_onboarding_dan_hak_akses(client):
+    masuk(client, "lina")
+    jab = db.satu("select jabatan_id from hrm.jabatan order by jabatan_id limit 1")["jabatan_id"]
+    r = _form(client, "/karyawan/baru", nama="Citra Baru", jabatan_id=jab, tgl_masuk="2026-12-01",
+              jenis_kontrak="PKWTT", gaji=6000000, ptkp="TK/0", onboarding="1")
+    kid = r.headers["location"].rsplit("/", 1)[1]
+    assert db.satu("select status_kerja from hrm.karyawan where karyawan_id = %s", (kid,))["status_kerja"] == "ONBOARDING"
+    assert db.satu("select 1 from hrm.onboarding where karyawan_id = %s", (kid,))
+    masuk(client, "rina")
+    assert client.get("/karyawan/baru").status_code == 403
+
+
+def test_data_master(client):
+    masuk(client, "lina")
+    for tab in ("departemen", "jabatan", "area"):
+        assert client.get(f"/data-master?tab={tab}").status_code == 200
+    _, pesan = kirim(client, "/data-master/departemen", nama="Riset", pusat_biaya="cc-910")
+    d = db.satu("select * from hrm.departemen where nama_departemen = 'Riset'")
+    assert d["kode_pusat_biaya"] == "CC-910" and d["kode"].startswith("DEP-") and "ditambahkan" in pesan
+    assert "sudah dipakai" in kirim(client, "/data-master/departemen", nama="Riset 2", pusat_biaya="CC-910")[1]
+
+    kirim(client, "/data-master/jabatan", departemen_id=d["departemen_id"], nama="Peneliti Jaringan",
+          kelompok="KANTOR", tunjangan=750000)
+    j = db.satu("select * from hrm.jabatan where nama_jabatan = 'Peneliti Jaringan'")
+    assert j["kode"].startswith("POS-") and j["tunjangan_jabatan"] == 750000
+    assert "sudah ada" in kirim(client, "/data-master/jabatan", departemen_id=d["departemen_id"],
+                                 nama="peneliti jaringan", kelompok="KANTOR", tunjangan=0)[1]
+    kirim(client, f"/data-master/jabatan/{j['jabatan_id']}/tunjangan", tunjangan=900000)
+    assert db.satu("select tunjangan_jabatan from hrm.jabatan where jabatan_id = %s",
+                   (j["jabatan_id"],))["tunjangan_jabatan"] == 900000
+
+    kirim(client, "/data-master/area", kode="area-sby", nama="Area Layanan Surabaya", kota="Surabaya",
+          jenis="AREA_LAYANAN", latitude=-7.2575, longitude=112.7521, radius=8000)
+    assert db.satu("select kota from hrm.area_kerja where kode = 'AREA-SBY'")["kota"] == "Surabaya"
+    assert "Koordinat" in kirim(client, "/data-master/area", kode="AREA-X", nama="Area X", kota="Kota X", jenis="KANTOR",
+                                 latitude=120, longitude=0, radius=10)[1]
+
+    masuk(client, "rina")
+    assert client.get("/data-master").status_code == 403
+
+
+def test_password_scrypt_lama_diganti_argon2_saat_masuk(client):
+    import hashlib
+    salt = bytes(range(16))
+    h = hashlib.scrypt(PW.encode(), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+    db.satu("update hrm.pengguna set password_hash = %s where username = 'hendra' returning 1",
+            (f"scrypt${2 ** 14}$8$1${salt.hex()}${h.hex()}",))
+    masuk(client, "hendra")
+    assert db.satu("select password_hash from hrm.pengguna where username = 'hendra'")["password_hash"].startswith("$argon2")
+    masuk(client, "hendra")

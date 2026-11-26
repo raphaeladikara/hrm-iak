@@ -1,9 +1,12 @@
 """Data karyawan: daftar, profil, ubah data, kontrak, offboarding."""
+import re
 from datetime import timedelta
 
 from core import db
 from core.errors import GagalPutus
 from modules.absensi.services import karyawan_aktif
+
+from .schemas import JENIS_KONTRAK, PTKP
 
 
 def daftar_karyawan(cari="", status="", departemen=""):
@@ -79,6 +82,70 @@ def pilihan_form():
                                      join hrm.departemen d using (departemen_id) order by d.nama_departemen, j.nama_jabatan"""),
             "area": db.semua("select area_id, kode, nama_area from hrm.area_kerja order by kode"),
             "atasan": karyawan_aktif()}
+
+
+def id_karyawan_berikut(conn):
+    r = conn.execute("select max(substr(karyawan_id, 5)::int) as n from hrm.karyawan").fetchone()
+    return f"EMP-{(r['n'] or 0) + 1:04d}"
+
+
+def tambah_karyawan(d, saya):
+    """Tambah karyawan langsung (misalnya karyawan lama yang belum tercatat), tanpa lewat rekrutmen.
+
+    d: nama, nik, jabatan_id, area_id, atasan_id, email, telepon, tgl_masuk, onboarding (bool),
+       jenis_kontrak, kontrak_akhir, gaji, ptkp, bank, rekening.
+    """
+    nama = (d["nama"] or "").strip()
+    nik = (d["nik"] or "").strip()
+    email = (d["email"] or "").strip().lower() or None
+    jenis, akhir, mulai = d["jenis_kontrak"], d["kontrak_akhir"], d["tgl_masuk"]
+    if len(nama) < 3:
+        raise GagalPutus("Tulis nama lengkap karyawan.")
+    if nik and not re.fullmatch(r"[0-9]{16}", nik):
+        raise GagalPutus("NIK harus 16 angka.")
+    if d["gaji"] <= 0:
+        raise GagalPutus("Gaji pokok harus lebih dari nol.")
+    if d["ptkp"] not in PTKP:
+        raise GagalPutus("Pilih status PTKP.")
+    if jenis not in JENIS_KONTRAK:
+        raise GagalPutus("Pilih jenis kontrak.")
+    if jenis == "PROBATION" and not akhir:
+        akhir = mulai + timedelta(days=89)
+    if jenis == "PKWT" and not akhir:
+        raise GagalPutus("Kontrak PKWT wajib punya tanggal akhir.")
+    if jenis == "PKWTT":
+        akhir = None
+    if akhir and akhir < mulai:
+        raise GagalPutus("Tanggal akhir kontrak tidak boleh sebelum tanggal masuk.")
+    if d["onboarding"]:
+        status = "ONBOARDING"
+    else:
+        status = "PROBATION" if jenis == "PROBATION" else "AKTIF"
+
+    with db.transaksi() as conn:
+        if not conn.execute("select 1 from hrm.jabatan where jabatan_id = %s", (d["jabatan_id"],)).fetchone():
+            raise GagalPutus("Jabatan tidak ditemukan.")
+        if d["atasan_id"] and not conn.execute(
+                """select 1 from hrm.karyawan where karyawan_id = %s
+                    and status_kerja in ('AKTIF','PROBATION','ONBOARDING')""", (d["atasan_id"],)).fetchone():
+            raise GagalPutus("Atasan tidak ditemukan atau sudah tidak aktif.")
+        if email and conn.execute("select 1 from hrm.karyawan where email_kantor = %s", (email,)).fetchone():
+            raise GagalPutus(f"Email {email} sudah dipakai karyawan lain.")
+        if nik and conn.execute("select 1 from hrm.karyawan where nik = %s", (nik,)).fetchone():
+            raise GagalPutus("NIK ini sudah terdaftar.")
+        kid = id_karyawan_berikut(conn)
+        conn.execute("""insert into hrm.karyawan (karyawan_id, nik, nama_lengkap, jabatan_id, area_id, atasan_id, email_kantor,
+                                                  no_telepon, tgl_masuk, status_kerja, gaji_pokok, status_ptkp, nama_bank,
+                                                  nomor_rekening)
+                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                     (kid, nik or None, nama, d["jabatan_id"], d["area_id"] or None, d["atasan_id"] or None, email,
+                      (d["telepon"] or "").strip() or None, mulai, status, d["gaji"], d["ptkp"],
+                      (d["bank"] or "").strip() or None, (d["rekening"] or "").strip() or None))
+        conn.execute("""insert into hrm.kontrak_kerja (karyawan_id, jenis_kontrak, tgl_mulai, tgl_akhir, disetujui_oleh_id)
+                        values (%s, %s, %s, %s, %s)""", (kid, jenis, mulai, akhir, saya))
+        if status == "ONBOARDING":
+            conn.execute("insert into hrm.onboarding (karyawan_id, tgl_mulai) values (%s, %s)", (kid, mulai))
+    return kid
 
 
 def ubah_karyawan(karyawan_id, jabatan_id, area_id, atasan_id, gaji, ptkp, bank, rekening, email):

@@ -117,7 +117,7 @@ api/
     db.py              pool koneksi PostgreSQL (Supabase)
     errors.py          format galat API dan GagalPutus untuk aturan bisnis
     keamanan.py        cek JWT + scope, tanda tangan HMAC webhook
-    sesi.py            hash password, token sesi dashboard, pembatas login
+    sesi.py            hash password (Argon2), token sesi dashboard, pembatas login
     waktu.py           zona waktu WIB
   integrasi_api/       endpoint /api/v1 untuk CRM, SCM, Finance
     router.py          gabungan semua endpoint + /health
@@ -130,11 +130,12 @@ api/
     auth/              masuk dan keluar
     akun/              akun & peran
     beranda/           beranda tiap peran, angka penanda menu
-    karyawan/          data karyawan, kontrak, offboarding
+    karyawan/          tambah karyawan langsung, data karyawan, kontrak, offboarding
     rekrutmen/         pelamar, seleksi, terima jadi karyawan, onboarding
     absensi/           absensi saya, jadwal, kehadiran tim, shift, koreksi
     cuti/              cuti & lembur, saldo cuti
     kinerja/           penilaian, sertifikat, disiplin
+    master/            data master: departemen, jabatan (tunjangan), area kerja
     persetujuan/       persetujuan atasan dan keputusan Manajer HR
     payroll/           periode, slip, komponen; hitung.py (mesin hitung), finance.py (tarik data Finance)
     integrasi/         log event; outbox.py (kirim event), klien.py (panggil API kelompok lain)
@@ -167,4 +168,4 @@ Kalau ada endpoint yang diubah, perbarui `openapi.json` dengan:
 ```
 
 Tes memakai PostgreSQL sementara yang diisi `supabase/01-06`, jadi Supabase asli tidak tersentuh.
-Hasil saat ini: 84 tes lolos.
+Hasil saat ini: 90 tes lolos.
