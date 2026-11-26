@@ -8,11 +8,10 @@ REST API dan webhook.
 |---|---|
 | `supabase/` | Skema database: 37 tabel di schema `hrm`, trigger, view, keamanan, data master. Jalankan `01` sampai `05` berurutan di SQL Editor (`06` hanya untuk demo). Lihat `supabase/README.md` |
 | `api/` | API HRM dan dashboard web (FastAPI + Jinja2 + psycopg). Dijalankan di laptop dan dibuka ke internet lewat ngrok. Lihat `api/README.md` |
-| `mockup/` | Mockup tampilan dashboard (`fondasi.html` versi awal, `redesain.html` versi sekarang) |
-| `docs/` | Spec, rencana implementasi, dan `Penjelasan Fitur Dashboard HRMS TelkoNusa.pdf` (penjelasan setiap peran, halaman, dan fitur) |
 
-Folder `Dokumen/` (proposal, blueprint, ERD, rancangan, dan panduan integrasi) sengaja tidak
-dimasukkan ke repo. Minta file-nya ke anggota kelompok kalau belum punya.
+Repo ini hanya berisi kode aplikasi. Bahan tugas dan belajar (proposal, blueprint, ERD, PPT TM,
+panduan integrasi, penjelasan fitur dashboard, mockup, dan rencana pengembangan) disimpan di folder
+`Dokumen/` yang sengaja tidak masuk repo. Minta file-nya ke anggota kelompok kalau belum punya.
 
 ## Mulai cepat
 

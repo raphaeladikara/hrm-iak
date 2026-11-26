@@ -1,5 +1,8 @@
-# Dokumen tugas (proposal, blueprint, ERD, panduan) tidak masuk repo
+# Bahan tugas dan belajar (proposal, blueprint, ERD, PPT, panduan, PDF, mockup) tidak masuk repo
 Dokumen/
+*.pdf
+*.pptx
+*.docx
 
 # Secret
 .env
