@@ -1,7 +1,7 @@
 """Tes bagian web yang tidak butuh database."""
 import jwt
 
-from hrm_api.web import sesi
+from core import sesi
 
 KUNCI = "k" * 40
 
@@ -54,7 +54,7 @@ def test_pembatas_hanya_menghitung_sepuluh_menit_terakhir():
     assert b.boleh("rina", sekarang=1000)
 
 
-from hrm_api.web import menu
+from web import menu
 
 SEMUA_PERAN = ["KARYAWAN", "ATASAN", "STAF_HR", "STAF_PAYROLL", "MANAJER_HR", "ADMIN_SISTEM"]
 
@@ -100,7 +100,7 @@ def test_grup_menu_urut():
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 
-from hrm_api.web import tampilan
+from web import tampilan
 
 
 def test_format_indonesia():

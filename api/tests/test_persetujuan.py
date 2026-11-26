@@ -6,8 +6,9 @@ from urllib.parse import unquote
 import pytest
 from fastapi.testclient import TestClient
 
-from hrm_api import create_app, db
-from hrm_api.web import kueri
+from core import db
+from main import create_app
+from modules.akun import services as akun
 
 PW = "demo-rahasia-123"
 
@@ -21,7 +22,7 @@ def client():
            "CLIENT_SECRET": {"CRM": "rahasia-crm"}, "WEBHOOK_SECRET": {}, "WEBHOOK_URL": {},
            "BASE_URL": {}, "SECRET_HRM_DI": {}, "HARI_DEMO": "2026-11-24", "DEMO": True}
     with TestClient(create_app(cfg)) as c:
-        kueri.buat_akun_demo(PW)
+        akun.buat_akun_demo(PW)
         yield c
 
 

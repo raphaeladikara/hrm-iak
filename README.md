@@ -64,5 +64,5 @@ memblokir Supabase; coba hotspot HP, dan pastikan `DATABASE_URL` memakai port 65
 | Manajer HR | Menunggu saya (persetujuan payroll tahap HR, cuti tahap 2) |
 | Staf HR, Manajer HR, Admin | Integrasi modul (log event, kirim ulang), Akun & peran |
 
-Mesin hitung payroll ada di `api/hrm_api/payroll_hitung.py` dan mengikuti tabel "Komponen payroll" di
+Mesin hitung payroll ada di `api/modules/payroll/hitung.py` dan mengikuti tabel "Komponen payroll" di
 blueprint (contoh Rina: bruto 6.760.115, bersih 6.432.209). Slip terbit otomatis saat Finance mengirim `payroll.paid`.

@@ -10,8 +10,10 @@ from urllib.parse import unquote
 import pytest
 from fastapi.testclient import TestClient
 
-from hrm_api import create_app, db
-from hrm_api.web import kueri
+from core import db
+from core.waktu import WIB
+from main import create_app
+from modules.akun import services as akun
 
 PW = "demo-rahasia-123"
 
@@ -25,9 +27,9 @@ def client():
            "CLIENT_SECRET": {"CRM": "rahasia-crm"}, "WEBHOOK_SECRET": {}, "WEBHOOK_URL": {},
            "BASE_URL": {}, "SECRET_HRM_DI": {}, "HARI_DEMO": "2026-11-24", "DEMO": True}
     with TestClient(create_app(cfg)) as c:
-        kueri.buat_akun_demo(PW)
-        if not kueri.karyawan_punya_akun("EMP-0001"):
-            kueri.buat_akun("EMP-0001", "hendra", PW, ["KARYAWAN"])
+        akun.buat_akun_demo(PW)
+        if not akun.karyawan_punya_akun("EMP-0001"):
+            akun.buat_akun("EMP-0001", "hendra", PW, ["KARYAWAN"])
         yield c
 
 
@@ -70,7 +72,7 @@ def test_koreksi_disetujui_staf_hr(client):
     assert "Koreksi absen menunggu" in client.get("/absensi").text
     kirim(client, f"/absensi/koreksi/{kid}", keputusan="setuju")
     a = db.satu("select * from hrm.absensi where karyawan_id = 'EMP-0042' and tgl_absensi = '2026-11-23'")
-    wib = a["jam_masuk"].astimezone(kueri.WIB)
+    wib = a["jam_masuk"].astimezone(WIB)
     assert a["metode_absensi"] == "KOREKSI" and (wib.hour, wib.minute) == (6, 40)
 
 

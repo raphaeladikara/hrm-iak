@@ -32,7 +32,7 @@ contoh blueprint: bruto 6.760.115, gaji bersih 6.432.209, total biaya perusahaan
 
 Trigger otomatis mengisi `hrm.catatan_event` (arah `KELUAR`, status `MENUNGGU`) untuk
 `employee.hired`, `employee.offboarding`, `employee.terminated`, dan `payroll.approved`.
-Worker outbox di API (`python -m hrm_api.cli kirim-event`) melakukan langkah berikut:
+Worker outbox di API (`python cli.py kirim-event` dari folder `api/`) melakukan langkah berikut:
 
 1. Ambil event: `select ... where arah='KELUAR' and status_proses='MENUNGGU' and (coba_lagi_pada is null or coba_lagi_pada <= now())`.
 2. Kirim payload ke webhook modul tujuan, ditandatangani HMAC.

@@ -75,7 +75,7 @@ Add-Type -Namespace Win32 -Name Daya -MemberDefinition '[DllImport("kernel32.dll
 [void][Win32.Daya]::SetThreadExecutionState([uint32]2147483649)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
 
 $api = Start-Process -FilePath ".venv\Scripts\python.exe" `
-    -ArgumentList "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", "$Port" `
+    -ArgumentList "-m", "uvicorn", "main:create_app", "--factory", "--host", "127.0.0.1", "--port", "$Port" `
     -NoNewWindow -PassThru
 
 try {

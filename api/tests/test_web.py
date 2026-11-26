@@ -5,8 +5,11 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from hrm_api import create_app, db
-from hrm_api.web import kueri, menu
+from core import db
+from main import create_app
+from modules.akun import services as akun
+from modules.auth import services as auth
+from web import menu
 
 PW = "demo-rahasia-123"
 DEMO = ["rina", "teguh", "lina", "dimas", "sari"]
@@ -21,7 +24,7 @@ def client():
            "CLIENT_SECRET": {"CRM": "rahasia-crm"}, "WEBHOOK_SECRET": {}, "WEBHOOK_URL": {},
            "BASE_URL": {}, "SECRET_HRM_DI": {}, "HARI_DEMO": "2026-11-24", "DEMO": True}
     with TestClient(create_app(cfg)) as c:
-        kueri.buat_akun_demo(PW)
+        akun.buat_akun_demo(PW)
         yield c
 
 
@@ -115,8 +118,8 @@ def test_beranda_tiap_peran(client):
 
 
 def test_beranda_kosong_tetap_tampil(client):
-    if not kueri.karyawan_punya_akun("EMP-0001"):
-        kueri.buat_akun("EMP-0001", "hendra", PW, ["KARYAWAN"])
+    if not akun.karyawan_punya_akun("EMP-0001"):
+        akun.buat_akun("EMP-0001", "hendra", PW, ["KARYAWAN"])
     masuk(client, "hendra")
     r = client.get("/")
     assert r.status_code == 200
@@ -132,7 +135,7 @@ def test_dua_peran_melihat_gabungan_menu(client):
 @pytest.mark.parametrize("username", DEMO)
 def test_menu_dan_akses_sesuai_peran(client, username):
     masuk(client, username)
-    p = kueri.pengguna_demo([username])[0]
+    p = auth.pengguna_demo([username])[0]
     boleh = {m.url for m in menu.menu_untuk(p.peran)}
     html = client.get("/integrasi" if menu.beranda_untuk(p.peran) == "integrasi" else "/").text
     nav = re.search(r'<nav class="nav" id="nav">(.*?)</nav>', html, re.S).group(1)
@@ -159,7 +162,7 @@ def test_buat_akun_tanpa_csrf_ditolak(client):
 
 def test_tidak_bisa_mencabut_akses_akun_sendiri(client):
     masuk(client, "lina")
-    pid = kueri.pengguna_demo(["lina"])[0].pengguna_id
+    pid = auth.pengguna_demo(["lina"])[0].pengguna_id
     r = client.post(f"/akun/{pid}/peran", data={"peran": ["KARYAWAN"], "csrf": csrf(client, "/akun")})
     assert r.status_code == 400 and "tidak bisa mencabut" in r.text
 
@@ -168,14 +171,14 @@ def test_akun_nonaktif_langsung_tertolak(client):
     masuk(client, "rina")
     sesi_rina = client.cookies.get("hrm_sesi")
     masuk(client, "sari")
-    pid = kueri.pengguna_demo(["rina"])[0].pengguna_id
+    pid = auth.pengguna_demo(["rina"])[0].pengguna_id
     r = client.post(f"/akun/{pid}/status", data={"aktif": "0", "csrf": csrf(client, "/akun")},
                     follow_redirects=False)
     assert r.status_code == 303
     client.cookies.clear()
     client.cookies.set("hrm_sesi", sesi_rina)
     assert client.get("/", follow_redirects=False).status_code == 303
-    kueri.ubah_status(pid, True)
+    akun.ubah_status(pid, True)
 
 
 def test_integrasi_saring_dan_kirim_ulang(client):

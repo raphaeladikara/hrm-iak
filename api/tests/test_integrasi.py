@@ -7,11 +7,11 @@ import json
 import os
 
 import pytest
-
 from fastapi.testclient import TestClient
 
-from hrm_api import create_app, db
-from hrm_api.auth import tanda_tangan
+from core import db
+from core.keamanan import tanda_tangan
+from main import create_app
 
 SECRET = {"CRM": "rahasia-crm", "SCM": "rahasia-scm", "FINANCE": "rahasia-finance"}
 HOOK = {"CRM": "hook-crm", "SCM": "hook-scm", "FINANCE": "hook-finance"}
@@ -157,8 +157,8 @@ def test_outbox_terkirim_dengan_hmac(app, client, monkeypatch):
         diterima.append((url, data, headers))
         return Resp()
 
-    monkeypatch.setattr("hrm_api.outbox.requests.post", palsu_post)
-    from hrm_api.outbox import kirim_batch
+    monkeypatch.setattr("modules.integrasi.outbox.requests.post", palsu_post)
+    from modules.integrasi.outbox import kirim_batch
     n = kirim_batch(app.state.cfg, batas=100)
     assert n >= 9
     url, data, headers = next(d for d in diterima if json.loads(d[1])["event_type"] == "payroll.approved")
@@ -179,8 +179,8 @@ def test_outbox_gagal_dijadwalkan_ulang(app, client, monkeypatch):
         import requests
         raise requests.ConnectionError()
 
-    monkeypatch.setattr("hrm_api.outbox.requests.post", mati)
-    from hrm_api.outbox import kirim_batch
+    monkeypatch.setattr("modules.integrasi.outbox.requests.post", mati)
+    from modules.integrasi.outbox import kirim_batch
     assert kirim_batch(app.state.cfg) == 0
     ev = db.satu("select * from hrm.catatan_event where jenis_event = 'employee.terminated'")
     assert ev["status_proses"] == "GAGAL" and ev["jumlah_percobaan"] == 1 and ev["coba_lagi_pada"]
@@ -195,11 +195,11 @@ def test_tarik_komisi_dan_pinjaman(app, client, monkeypatch):
                      "gaji_pokok_snapshot) select p.periode_payroll_id, 'EMP-0042', j.departemen_id, 5000000 "
                      "from hrm.periode_payroll p, hrm.karyawan k join hrm.jabatan j using (jabatan_id) "
                      "where p.kode_periode = 'PAY-2026-12' and k.karyawan_id = 'EMP-0042'")
-    monkeypatch.setattr("hrm_api.payroll_finance.ambil_komisi",
+    monkeypatch.setattr("modules.payroll.finance.ambil_komisi",
                         lambda app, p: [{"employee_id": "EMP-0042", "commission_id": "COM-000077", "amount": 40000}])
-    monkeypatch.setattr("hrm_api.payroll_finance.ambil_pinjaman",
+    monkeypatch.setattr("modules.payroll.finance.ambil_pinjaman",
                         lambda app, p: [{"employee_id": "EMP-0042", "loan_id": "LOAN-0012", "installment": 250000}])
-    from hrm_api.payroll_finance import tarik_komponen_finance
+    from modules.payroll.finance import tarik_komponen_finance
     hasil = tarik_komponen_finance(app.state.cfg, "PAY-2026-12")
     hasil2 = tarik_komponen_finance(app.state.cfg, "PAY-2026-12")
     assert hasil == hasil2 == {"komisi": 1, "pinjaman": 1, "karyawan_tidak_ada_di_periode": []}
@@ -211,7 +211,7 @@ def test_worker_outbox_tetap_jalan_walau_gagal(monkeypatch):
     # Worker di dalam API harus terus berputar walaupun satu putaran error.
     import asyncio
 
-    from hrm_api import jalankan_outbox
+    from main import jalankan_outbox
     panggilan = []
 
     def palsu(cfg):
@@ -220,7 +220,7 @@ def test_worker_outbox_tetap_jalan_walau_gagal(monkeypatch):
             raise RuntimeError("database sibuk")
         return 0
 
-    monkeypatch.setattr("hrm_api.outbox.kirim_batch", palsu)
+    monkeypatch.setattr("modules.integrasi.outbox.kirim_batch", palsu)
 
     async def jalan():
         tugas = asyncio.create_task(jalankan_outbox({"OUTBOX_JEDA_DETIK": 0.05}))

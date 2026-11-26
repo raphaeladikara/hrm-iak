@@ -70,55 +70,93 @@ Mac), sama seperti Notion, jadi tidak ada file font yang perlu diunduh.
 Akun pertama:
 
 ```powershell
-.venv\Scripts\python -m hrm_api.cli buat-akun EMP-0002 sari --peran KARYAWAN,MANAJER_HR
-.venv\Scripts\python -m hrm_api.cli akun-demo    # 5 akun demo, password dari DEMO_PASSWORD
+.venv\Scripts\python cli.py buat-akun EMP-0002 sari --peran KARYAWAN,MANAJER_HR
+.venv\Scripts\python cli.py akun-demo    # 5 akun demo, password dari DEMO_PASSWORD
 ```
 
 Selebihnya akun dibuat dari halaman Akun & peran.
 
 ### Menambah halaman modul
 
-1. Di `hrm_api/web/menu.py`, cari entri menu modulnya dan kosongkan `rencana` (atau tambah entri baru).
-2. Buat `hrm_api/web/<modul>.py`:
+1. Di `web/menu.py`, cari entri menu modulnya dan kosongkan `rencana` (atau tambah entri baru).
+2. Buat folder `modules/<fitur>/` berisi `__init__.py`, `services.py` (kueri SQL), `router.py` (halaman),
+   dan `schemas.py` kalau ada nilai tetap atau model Pydantic:
 
    ```python
+   # modules/<fitur>/router.py
    from fastapi import APIRouter, Depends, Request
-   from .akses import butuh_menu
-   from .tampilan import render
+
+   from web.akses import butuh_menu
+   from web.tampilan import render
+
+   from . import services
 
    router = APIRouter(include_in_schema=False)
 
    @router.get("/cuti-saya")
    def cuti_saya(request: Request, p=Depends(butuh_menu("cuti_saya"))):
-       return render(request, "cuti/saya.html", aktif="cuti_saya")
+       return render(request, "cuti/saya.html", aktif="cuti_saya", data=services.ambil_data(p.karyawan_id))
    ```
 
-3. Daftarkan modulnya di `pasang_web()` (`hrm_api/web/__init__.py`), sebelum `placeholder`.
-4. Buat template di `hrm_api/templates/<modul>/` yang diawali `{% extends "dasar.html" %}` lalu
+3. Daftarkan router-nya di `pasang_web()` (`web/__init__.py`), sebelum `placeholder`.
+4. Buat template di `web/templates/<fitur>/` yang diawali `{% extends "dasar.html" %}` lalu
    `{% import "_komponen.html" as k %}`, dan pakai makro `k.pil`, `k.av`, `k.strip`, `k.kosong`, `k.kartu_h`.
 5. Form POST wajib membawa `<input type="hidden" name="csrf" value="{{ csrf }}">` dan route-nya
    memanggil `cek_csrf(request, csrf)`. Setelah berhasil, kembalikan `alihkan(url, "pesan toast")`.
 
-## Isi folder
+## Struktur folder
 
-| File | Fungsi |
-|---|---|
-| `jalankan.ps1` | Menyalakan API dan tunnel ngrok dengan satu perintah |
-| `hrm_api/skema.py` | Bentuk request dan response (Pydantic). Dari sini `/docs` dan `openapi.json` dibuat |
-| `hrm_api/auth.py` | `POST /api/v1/auth/token` (client credentials ke JWT), cek scope, tanda tangan HMAC |
-| `hrm_api/routes_karyawan.py` | `/employees/{id}`, `/employees/{id}/payee`, `/employees/available`, `/employees/{id}/approvers`, `/departments`, `/attendance` |
-| `hrm_api/routes_payroll.py` | `GET /payroll-runs/{id}/summary`, `POST /payroll-runs/{id}/approval` (wajib Idempotency-Key) |
-| `hrm_api/routes_event.py` | `POST /api/v1/events`, webhook masuk dari kelompok lain (cek HMAC, anti dobel) |
-| `hrm_api/outbox.py` | Mengirim event HRM, diulang setelah 1, 5, lalu 15 menit. Dijalankan otomatis di dalam API |
-| `hrm_api/klien_modul.py` | Memanggil API Finance dan CRM (komisi, pinjaman, cek anggaran, KPI) |
-| `hrm_api/cli.py` | `kirim-event`, `tarik-finance PAY-2026-12`, `ekspor-openapi openapi.json` |
-| `openapi.json` | Kontrak API HRM untuk repo OpenAPI bersama |
-| `tests/test_integrasi.py` | 17 tes alur integrasi |
+```
+api/
+  main.py              create_app(): API integrasi + dashboard dalam satu FastAPI
+  cli.py               perintah di luar server (buat akun, kirim event, ekspor OpenAPI)
+  jalankan.ps1         menyalakan API dan tunnel ngrok
+  openapi.json         kontrak API HRM untuk repo OpenAPI bersama
+  core/                dipakai semua modul
+    config.py          baca .env
+    db.py              pool koneksi PostgreSQL (Supabase)
+    errors.py          format galat API dan GagalPutus untuk aturan bisnis
+    keamanan.py        cek JWT + scope, tanda tangan HMAC webhook
+    sesi.py            hash password, token sesi dashboard, pembatas login
+    waktu.py           zona waktu WIB
+  integrasi_api/       endpoint /api/v1 untuk CRM, SCM, Finance
+    router.py          gabungan semua endpoint + /health
+    schemas.py         bentuk request dan response (Pydantic), sumber /docs
+    token.py           POST /auth/token
+    karyawan.py        /employees/..., /departments, /attendance
+    payroll.py         /payroll-runs/{id}/summary, /payroll-runs/{id}/approval
+    event.py           POST /events (webhook masuk, cek HMAC, anti dobel)
+  modules/             fitur dashboard, satu folder per fitur
+    auth/              masuk dan keluar
+    akun/              akun & peran
+    beranda/           beranda tiap peran, angka penanda menu
+    karyawan/          data karyawan, kontrak, offboarding
+    rekrutmen/         pelamar, seleksi, terima jadi karyawan, onboarding
+    absensi/           absensi saya, jadwal, kehadiran tim, shift, koreksi
+    cuti/              cuti & lembur, saldo cuti
+    kinerja/           penilaian, sertifikat, disiplin
+    persetujuan/       persetujuan atasan dan keputusan Manajer HR
+    payroll/           periode, slip, komponen; hitung.py (mesin hitung), finance.py (tarik data Finance)
+    integrasi/         log event; outbox.py (kirim event), klien.py (panggil API kelompok lain)
+  web/                 kerangka dashboard
+    __init__.py        pasang semua router modul
+    akses.py           cek login, peran, dan CSRF
+    menu.py            daftar menu per peran
+    tampilan.py        render template dan format angka/tanggal
+    templates/         HTML (Jinja2)
+    static/            CSS dan JS
+  scripts/uji_lokal.py menjalankan tes dengan PostgreSQL sementara
+  tests/
+```
+
+Isi tiap folder `modules/<fitur>/`: `router.py` berisi route halaman, `services.py` berisi kueri SQL,
+`schemas.py` berisi nilai tetap (status, tahap, pilihan), dan `models.py` hanya ada di modul yang
+punya struktur data sendiri (`auth`). Skema tabel tetap di `../supabase/*.sql`, tidak memakai ORM.
 
 Kalau ada endpoint yang diubah, perbarui `openapi.json` dengan:
 
 ```powershell
-.venv\Scripts\python -m hrm_api.cli ekspor-openapi openapi.json
+.venv\Scripts\python cli.py ekspor-openapi openapi.json
 ```
 
 ## Tes
@@ -129,9 +167,4 @@ Kalau ada endpoint yang diubah, perbarui `openapi.json` dengan:
 ```
 
 Tes memakai PostgreSQL sementara yang diisi `supabase/01-06`, jadi Supabase asli tidak tersentuh.
-Hasil saat ini: 54 tes lolos (17 integrasi, 15 unit web, 22 dashboard).
-
-## Yang belum dibuat
-
-Perhitungan gaji (BPJS, PPh 21 TER, lembur), halaman untuk HR dan karyawan, serta login
-karyawan belum dibuat. Kerangka ini hanya mencakup bagian integrasi dengan modul lain.
+Hasil saat ini: 84 tes lolos.

@@ -6,8 +6,10 @@ from urllib.parse import unquote
 import pytest
 from fastapi.testclient import TestClient
 
-from hrm_api import create_app, db
-from hrm_api.web import kueri
+from core import db
+from main import create_app
+from modules.akun import services as akun
+from modules.persetujuan import services as persetujuan
 
 PW = "demo-rahasia-123"
 
@@ -21,7 +23,7 @@ def client():
            "CLIENT_SECRET": {"CRM": "rahasia-crm"}, "WEBHOOK_SECRET": {}, "WEBHOOK_URL": {},
            "BASE_URL": {}, "SECRET_HRM_DI": {}, "HARI_DEMO": "2026-11-24", "DEMO": True}
     with TestClient(create_app(cfg)) as c:
-        kueri.buat_akun_demo(PW)
+        akun.buat_akun_demo(PW)
         yield c
 
 
@@ -94,7 +96,7 @@ def test_cuti_tahap2_tolak_wajib_alasan(client):
                select 'EMP-0043', jenis_cuti_id, '2026-12-14', '2026-12-17', 4, 'uji' from hrm.jenis_cuti where kode = 'TAHUNAN'
                returning cuti_id""")
     nomor = cuti("EMP-0043", "2026-12-14")["cuti_id"]
-    kueri.putuskan_cuti("EMP-0007", nomor, True)  # tahap 1 oleh Teguh
+    persetujuan.putuskan_cuti("EMP-0007", nomor, True)  # tahap 1 oleh Teguh
     masuk(client, "sari")
     assert "alasan" in putus(client, "cuti", nomor, "tolak", " ")
     assert cuti("EMP-0043", "2026-12-14")["status_pengajuan"] == "DISETUJUI_TAHAP_1"
