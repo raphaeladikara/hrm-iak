@@ -42,6 +42,8 @@ def muat_config():
         "TELCONUSA_JWT_SECRET": os.getenv("TELCONUSA_JWT_SECRET") or None,
         "TELCONUSA_HMAC_SECRET": os.getenv("TELCONUSA_HMAC_SECRET") or None,
         "TELCONUSA_JWT_MENIT": int(os.getenv("TELCONUSA_JWT_MENIT", "480")),
+        # Origin web yang boleh memanggil API dari browser, dipisah koma. Kosong = semua (tanpa cookie).
+        "CORS_ORIGINS": [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()],
         # Tanggal kerja tetap untuk demo dan tes (YYYY-MM-DD). Kosong = tanggal hari ini.
         "HARI_DEMO": os.getenv("HARI_DEMO") or None,
         # DEMO=1 menampilkan daftar akun demo di halaman masuk.
