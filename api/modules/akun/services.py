@@ -46,8 +46,34 @@ AKUN_DEMO = [
     ("EMP-0007", "teguh", ["KARYAWAN", "ATASAN"]),
     ("EMP-0010", "lina", ["KARYAWAN", "STAF_HR"]),
     ("EMP-0003", "dimas", ["KARYAWAN", "STAF_PAYROLL"]),
-    ("EMP-0002", "sari", ["KARYAWAN", "MANAJER_HR"]),
+    ("EMP-0002", "sari", ["KARYAWAN", "MANAJER_HR", "ADMIN_SISTEM"]),
 ]
+
+
+# Akun untuk login aplikasi kelompok lain di monorepo TelcoNusa (POST /api/v1/auth/login, kolom email
+# diisi email kantor). Di dashboard HRM mereka hanya Karyawan. Dibuat dengan: py cli.py akun-mitra
+AKUN_MITRA = [
+    ("EMP-0001", "hendra", ["KARYAWAN"]),   # DIRECTOR
+    ("EMP-0004", "maya", ["KARYAWAN"]),     # FINANCE_MANAGER
+    ("EMP-0005", "fajar", ["KARYAWAN"]),    # AP_STAFF
+    ("EMP-0006", "agus", ["KARYAWAN"]),     # SCM_MANAGER
+    ("EMP-0008", "dewi", ["KARYAWAN"]),     # PROCUREMENT_STAFF
+    ("EMP-0048", "wulan", ["KARYAWAN"]),    # WAREHOUSE_STAFF
+    ("EMP-0046", "nadia", ["KARYAWAN"]),    # CS_AGENT
+]
+
+
+def buat_akun_mitra(password):
+    """Sama seperti buat_akun_demo, untuk AKUN_MITRA."""
+    dibuat = []
+    for kid, username, peran in AKUN_MITRA:
+        if karyawan_punya_akun(kid) or username_dipakai(username):
+            continue
+        if not db.satu("select 1 from hrm.karyawan where karyawan_id = %s", (kid,)):
+            continue
+        buat_akun(kid, username, password, peran)
+        dibuat.append(username)
+    return dibuat
 
 
 def buat_akun_demo(password):

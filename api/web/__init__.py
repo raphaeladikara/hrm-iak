@@ -32,6 +32,7 @@ def pasang_web(app):
     from modules.cuti import router as cuti
     from modules.integrasi import router as integrasi
     from modules.karyawan import router as karyawan
+    from modules.koneksi import router as koneksi
     from modules.kinerja import router as kinerja
     from modules.master import router as master
     from modules.payroll import router as payroll
@@ -44,7 +45,7 @@ def pasang_web(app):
     app.state.pembatas_login = PembatasLogin()
     app.state.halaman_galat = halaman_galat
     app.mount("/static", StaticFiles(directory=str(AKAR / "static")), name="static")
-    for modul in (auth, beranda, akun, integrasi, karyawan, persetujuan, absensi, cuti, kinerja, rekrutmen, master, payroll,
+    for modul in (auth, beranda, akun, integrasi, koneksi, karyawan, persetujuan, absensi, cuti, kinerja, rekrutmen, master, payroll,
                   placeholder):
         app.include_router(modul.router)
 

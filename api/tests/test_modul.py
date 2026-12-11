@@ -167,6 +167,13 @@ def test_rekrutmen_sampai_offboarding(client):
     assert db.satu("select jenis_kontrak from hrm.kontrak_kerja where karyawan_id = %s", (kid,))["jenis_kontrak"] == "PROBATION"
     kirim(client, f"/rekrutmen/onboarding/{kid}/selesai")
     assert db.satu("select status_kerja from hrm.karyawan where karyawan_id = %s", (kid,))["status_kerja"] == "PROBATION"
+    ev = db.satu("""select payload from hrm.catatan_event where jenis_event = 'employee.updated' and referensi_id = %s
+                   order by dibuat_pada desc limit 1""", (kid,))
+    assert ev["payload"]["data"]["changed_fields"] == ["status"] and ev["payload"]["data"]["status"] == "PROBATION"
+    # Perubahan gaji tidak boleh bocor lewat event ke modul lain.
+    sebelum = db.satu("select count(*) as n from hrm.catatan_event where jenis_event = 'employee.updated'")["n"]
+    db.satu("update hrm.karyawan set gaji_pokok = gaji_pokok + 1 where karyawan_id = %s returning 1", (kid,))
+    assert db.satu("select count(*) as n from hrm.catatan_event where jenis_event = 'employee.updated'")["n"] == sebelum
 
     assert client.get(f"/karyawan/{kid}").status_code == 200
     assert "Calon atasan adalah bawahan" in kirim(client, "/karyawan/EMP-0007/ubah", jabatan_id=str(jabatan), atasan_id="EMP-0042",

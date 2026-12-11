@@ -1,11 +1,14 @@
 from datetime import date
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Query
+from typing import get_args
+
+from fastapi import APIRouter, Depends, Query, Request
 
 from core import db
 from core.errors import ApiError
 from core.keamanan import butuh_scope
+from integrasi_api import telconusa
 from integrasi_api.schemas import (
     Galat,
     HalamanDepartemen,
@@ -40,15 +43,26 @@ def pastikan_karyawan_ada(karyawan_id):
         raise ApiError(404, "EMPLOYEE_NOT_FOUND", f"Karyawan {karyawan_id} tidak ditemukan")
 
 
-@router.get("/employees/available", response_model=HalamanKaryawanTersedia, responses=GALAT)
-def karyawan_tersedia(role: KelompokKerja,
+@router.get("/employees/available", response_model=None,
+            responses={200: {"model": HalamanKaryawanTersedia}, **GALAT})
+def karyawan_tersedia(request: Request,
+                      role: str = Query(..., description="Blueprint: KANTOR, TEKNISI, SUPPORT, GUDANG. "
+                                                         "Monorepo TelcoNusa: TECHNICIAN, CS_AGENT, dst."),
                       area: str | None = Query(None, examples=["AREA-JKT-SEL"]),
+                      city_code: str | None = Query(None, description="Monorepo TelcoNusa: JKT, BDG, SBY"),
                       tanggal: date | None = Query(None, alias="date"),
                       shift: str | None = Query(None, examples=["SFT-PAGI"]),
                       halaman: Halaman = Depends(),
-                      modul: str = Depends(butuh_scope("employees:available"))):
+                      modul: str = Depends(butuh_scope("employees:available", "employees:read"))):
     """Pekerja yang siap ditugaskan (dipanggil CRM). Syarat: aktif, terjadwal, tidak cuti atau alpa,
-    tidak diskors, dan teknisi wajib punya sertifikat K3 ketinggian yang masih berlaku."""
+    tidak diskors, dan teknisi wajib punya sertifikat K3 ketinggian yang masih berlaku.
+
+    Dengan token layanan monorepo TelcoNusa, jawabannya array sesuai contracts/openapi/hrm.yaml
+    (employee_code, is_busy, open_tickets, kpi_score)."""
+    if modul.kontrak == "telconusa":
+        return telconusa.karyawan_tersedia(role, city_code, tanggal or telconusa._hari(request))
+    if role not in get_args(KelompokKerja):
+        raise ApiError(422, "VALIDATION_FAILED", "role harus KANTOR, TEKNISI, SUPPORT, atau GUDANG")
     rows = db.semua("select * from hrm.fn_karyawan_tersedia(%s, %s, %s, %s)",
                     (role, area, tanggal or date.today(), shift))
     data = [{"employee_id": r["karyawan_id"], "name": r["nama_lengkap"], "position": r["nama_jabatan"],
@@ -57,9 +71,12 @@ def karyawan_tersedia(role: KelompokKerja,
     return halaman.potong(data)
 
 
-@router.get("/employees/{karyawan_id}", response_model=Karyawan, responses=GALAT)
-def detail_karyawan(karyawan_id: str, modul: str = Depends(butuh_scope("employees:read"))):
-    """Data dan status karyawan. Tanpa gaji, NIK, NPWP, BPJS, dan rekening."""
+@router.get("/employees/{karyawan_id}", response_model=None, responses={200: {"model": Karyawan}, **GALAT})
+def detail_karyawan(request: Request, karyawan_id: str, modul: str = Depends(butuh_scope("employees:read"))):
+    """Data dan status karyawan. Tanpa gaji, NIK, NPWP, BPJS, dan rekening.
+    Dengan token layanan monorepo TelcoNusa, bentuknya mengikuti contracts/openapi/hrm.yaml."""
+    if modul.kontrak == "telconusa":
+        return telconusa.detail_karyawan(karyawan_id, telconusa._hari(request))
     row = db.satu("select hrm.fn_json_karyawan(%s) as data", (karyawan_id,))
     if not row["data"]:
         raise ApiError(404, "EMPLOYEE_NOT_FOUND", f"Karyawan {karyawan_id} tidak ditemukan")

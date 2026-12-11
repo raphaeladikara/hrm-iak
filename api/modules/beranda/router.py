@@ -16,8 +16,8 @@ def beranda(request: Request, p=Depends(pengguna_aktif)):
     jenis = menu.beranda_untuk(p.peran)
     if jenis is None:
         raise HTTPException(403)
-    if jenis == "integrasi":
-        return RedirectResponse("/integrasi", status_code=303)
+    if jenis == "koneksi":
+        return RedirectResponse("/koneksi", status_code=303)
     hari = hari_ini(request)
     data = getattr(services, f"beranda_{jenis}")(p, hari)
     return render(request, f"beranda/{jenis}.html", aktif="beranda", hari=hari, **data)

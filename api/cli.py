@@ -6,6 +6,8 @@
     py cli.py ekspor-openapi openapi.json
     py cli.py buat-akun EMP-0042 rina --peran KARYAWAN
     py cli.py akun-demo              5 akun demo, password dari DEMO_PASSWORD
+    py cli.py akun-mitra             akun login untuk aplikasi kelompok lain (monorepo TelcoNusa)
+    py cli.py cek-db                 cek koneksi database (dipakai jalankan.ps1 sebelum start)
 """
 import argparse
 import json
@@ -14,6 +16,33 @@ import time
 
 from core import db
 from core.config import muat_config
+
+
+def cek_db():
+    """Satu kali coba sambung ke database dengan batas 10 detik, lalu cetak penyebab yang bisa dipahami."""
+    import psycopg
+    cfg = muat_config()
+    try:
+        with psycopg.connect(cfg["DATABASE_URL"], connect_timeout=10) as conn:
+            conn.execute("select 1 from hrm.karyawan limit 1")
+    except psycopg.errors.UndefinedTable:
+        print("Database tersambung, tapi schema hrm belum ada. Jalankan supabase/01 sampai 05 di SQL Editor.")
+        return 1
+    except psycopg.OperationalError as e:
+        teks = str(e)
+        if "tenant/user" in teks and "not found" in teks:
+            print("Supabase menjawab 'tenant/user not found'. Project Supabase sedang di-pause (free plan pause setelah\n"
+                  "7 hari tidak dipakai) atau sudah dihapus, atau DATABASE_URL salah. Buka supabase.com/dashboard,\n"
+                  "pilih project, klik Restore, lalu salin ulang alamat Transaction pooler ke DATABASE_URL.")
+        elif "password authentication failed" in teks:
+            print("Password di DATABASE_URL salah. Karakter khusus harus di-URL-encode (@ jadi %40, # jadi %23).")
+        elif "timeout" in teks.lower() or "timed out" in teks.lower():
+            print("Database tidak menjawab dalam 10 detik. Jaringan mungkin memblokir port 6543; coba hotspot HP.")
+        else:
+            print("Database tidak bisa dihubungi: " + teks.strip().splitlines()[-1])
+        return 1
+    print("Database tersambung.")
+    return 0
 
 
 def main():
@@ -30,7 +59,12 @@ def main():
     p.add_argument("username")
     p.add_argument("--peran", default="KARYAWAN", help="pisahkan dengan koma, mis. KARYAWAN,STAF_HR")
     sub.add_parser("akun-demo")
+    sub.add_parser("cek-db")
+    sub.add_parser("akun-mitra")
     args = parser.parse_args()
+
+    if args.perintah == "cek-db":
+        sys.exit(cek_db())
 
     if args.perintah == "ekspor-openapi":
         # Tidak butuh database; konfigurasi palsu cukup untuk membuat skema OpenAPI.
@@ -71,6 +105,13 @@ def main():
                 sys.exit("Isi DEMO_PASSWORD di .env dulu (minimal 8 karakter)")
             dibuat = akun.buat_akun_demo(password)
             print("Akun demo dibuat: " + (", ".join(dibuat) if dibuat else "tidak ada, semua sudah ada"))
+        elif args.perintah == "akun-mitra":
+            from modules.akun import services as akun
+            password = cfg.get("DEMO_PASSWORD")
+            if not password or len(password) < 8:
+                sys.exit("Isi DEMO_PASSWORD di .env dulu (minimal 8 karakter)")
+            dibuat = akun.buat_akun_mitra(password)
+            print("Akun mitra dibuat: " + (", ".join(dibuat) if dibuat else "tidak ada, semua sudah ada"))
     finally:
         db.tutup_pool()
 

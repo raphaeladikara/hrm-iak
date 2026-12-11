@@ -59,11 +59,15 @@ def create_app(cfg=None):
     app = FastAPI(title="API HRM TelkoNusa", version="1.0.0", description=DESKRIPSI, lifespan=lifespan,
                   docs_url="/docs", openapi_url="/openapi.json")
     app.state.cfg = cfg
+    app.state.jejak = {}
     pasang_penanganan(app)
 
     from integrasi_api.router import router as api_v1
 
     app.include_router(api_v1)
+
+    from integrasi_api.telconusa import router as telconusa
+    app.include_router(telconusa)
 
     from web import pasang_web
     pasang_web(app)

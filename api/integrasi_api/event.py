@@ -6,7 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
-from core import db
+from core import db, jejak
 from core.errors import ApiError
 from core.keamanan import cek_tanda_tangan
 from integrasi_api.schemas import BalasanEvent, EventMasuk, Galat
@@ -80,6 +80,72 @@ def cukup_dicatat(conn, data, event_id):
     return "DIPROSES"
 
 
+def _karyawan_ada(conn, karyawan_id):
+    if not karyawan_id or not conn.execute("select 1 from hrm.karyawan where karyawan_id = %s", (karyawan_id,)).fetchone():
+        raise ApiError(422, "EMPLOYEE_NOT_FOUND", f"Karyawan {karyawan_id} tidak ada di HRM")
+
+
+def proses_tiket_ditugaskan(conn, data, event_id):
+    """ticket.assigned (CRM): teknisi ditandai sibuk sampai ticket.resolved."""
+    teknisi = data.get("technician_employee_id")
+    _karyawan_ada(conn, teknisi)
+    conn.execute("""
+        insert into hrm.tugas_tiket (ticket_code, karyawan_id, status, subscription_code, city_code,
+                                     ditugaskan_oleh, ditugaskan_pada)
+        values (%(t)s, %(k)s, 'DITUGASKAN', %(sub)s, %(kota)s, %(oleh)s, coalesce(%(pada)s::timestamptz, now()))
+        on conflict (ticket_code) do update set karyawan_id = excluded.karyawan_id, status = 'DITUGASKAN',
+               ditugaskan_oleh = excluded.ditugaskan_oleh, ditugaskan_pada = excluded.ditugaskan_pada,
+               selesai_pada = null""",
+                 {"t": data.get("ticket_code"), "k": teknisi, "sub": data.get("subscription_code"),
+                  "kota": data.get("city_code"), "oleh": data.get("assigned_by"), "pada": data.get("assigned_at")})
+    return "DIPROSES"
+
+
+def proses_tiket_selesai(conn, data, event_id):
+    """ticket.resolved (CRM): teknisi bebas lagi. Kalau ticket.assigned belum datang, tetap dicatat selesai."""
+    teknisi = data.get("technician_employee_id")
+    _karyawan_ada(conn, teknisi)
+    conn.execute("""
+        insert into hrm.tugas_tiket (ticket_code, karyawan_id, status, jenis_tiket, subscription_code, selesai_pada)
+        values (%(t)s, %(k)s, 'SELESAI', %(jenis)s, %(sub)s, coalesce(%(pada)s::timestamptz, now()))
+        on conflict (ticket_code) do update set status = 'SELESAI', jenis_tiket = excluded.jenis_tiket,
+               selesai_pada = excluded.selesai_pada""",
+                 {"t": data.get("ticket_code"), "k": teknisi, "jenis": data.get("type"),
+                  "sub": data.get("subscription_code"), "pada": data.get("resolved_at")})
+    return "DIPROSES"
+
+
+def proses_referral(conn, data, event_id):
+    """referral.used (CRM): pelanggan dicatat di bawah staf pemilik kode."""
+    kode = (data.get("referral_code") or "").upper()
+    r = conn.execute("select karyawan_id from hrm.kode_referral where kode = %s", (kode,)).fetchone()
+    if not r:
+        raise ApiError(422, "REFERRAL_NOT_FOUND", f"Kode referral {kode} tidak ada di HRM")
+    conn.execute("""
+        insert into hrm.pemakaian_referral (event_id, kode, karyawan_id, order_no, subscription_code, customer_code, sku)
+        values (%s, %s, %s, %s, %s, %s, %s) on conflict (event_id) do nothing""",
+                 (event_id, kode, r["karyawan_id"], data.get("order_no"), data.get("subscription_code"),
+                  data.get("customer_code"), data.get("sku")))
+    return "DIPROSES"
+
+
+def proses_rating(conn, data, event_id):
+    """technician.rated (CRM): satu rating per tiket, dipakai sebagai indikator kinerja."""
+    teknisi = data.get("technician_employee_id")
+    _karyawan_ada(conn, teknisi)
+    skor = data.get("rating_score")
+    if not isinstance(skor, int) or not 1 <= skor <= 5:
+        raise ApiError(422, "VALIDATION_FAILED", "rating_score harus 1 sampai 5")
+    conn.execute("""
+        insert into hrm.rating_teknisi (ticket_code, karyawan_id, skor, komentar, dinilai_pada)
+        values (%(t)s, %(k)s, %(s)s, %(c)s, coalesce(%(pada)s::timestamptz, now()))
+        on conflict (ticket_code) do update set skor = excluded.skor, komentar = excluded.komentar,
+               dinilai_pada = excluded.dinilai_pada""",
+                 {"t": data.get("ticket_code"), "k": teknisi, "s": skor, "c": data.get("rating_comment"),
+                  "pada": data.get("rated_at")})
+    return "DIPROSES"
+
+
 PENANGAN = {
     ("FINANCE", "payroll.paid"): proses_payroll_paid,
     ("FINANCE", "commission.finalized"): cukup_dicatat,
@@ -87,7 +153,11 @@ PENANGAN = {
     ("CRM", "workorder.assigned"): cukup_dicatat,
     ("CRM", "workorder.completed"): cukup_dicatat,
     ("CRM", "ticket.created"): cukup_dicatat,
-    ("CRM", "ticket.resolved"): cukup_dicatat,
+    ("CRM", "ticket.resolved"): proses_tiket_selesai,
+    # Kontrak monorepo TelcoNusa
+    ("CRM", "ticket.assigned"): proses_tiket_ditugaskan,
+    ("CRM", "referral.used"): proses_referral,
+    ("CRM", "technician.rated"): proses_rating,
 }
 
 
@@ -125,6 +195,9 @@ async def terima_event(request: Request,
     sumber = x_event_source.upper()
     secret = request.app.state.cfg["WEBHOOK_SECRET"].get(sumber)
     if not cek_tanda_tangan(secret, raw, x_signature):
+        if sumber in request.app.state.cfg["WEBHOOK_SECRET"]:
+            jejak.catat(request.app, sumber, "event",
+                        "WEBHOOK_SECRET belum diisi di .env" if not secret else "tanda tangan HMAC tidak cocok", False)
         raise ApiError(401, "INVALID_SIGNATURE", "Tanda tangan HMAC tidak cocok")
     try:
         event = EventMasuk.model_validate_json(raw)
@@ -134,4 +207,6 @@ async def terima_event(request: Request,
                                    for err in e.errors()]})
     if event.source.upper() != sumber:
         raise ApiError(422, "VALIDATION_FAILED", "source di body berbeda dengan header X-Event-Source")
-    return await run_in_threadpool(simpan_dan_proses, event, sumber)
+    hasil = await run_in_threadpool(simpan_dan_proses, event, sumber)
+    jejak.catat(request.app, sumber, "event", f"{event.event_type} ({hasil['status']})")
+    return hasil
