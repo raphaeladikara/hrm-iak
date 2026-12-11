@@ -1,4 +1,6 @@
 """Worker outbox: mengirim event dari hrm.catatan_event ke webhook kelompok lain."""
+import hashlib
+import hmac
 import json
 import logging
 from datetime import datetime, timedelta
@@ -17,9 +19,31 @@ JEDA_ULANG = [timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=15)]
 MODUL = ["CRM", "SCM", "FINANCE"]
 
 
+def kontrak(cfg, modul):
+    """'telconusa' untuk kelompok di monorepo TelcoNusa, selain itu 'blueprint'."""
+    pilihan = (cfg.get("KONTRAK") or {}).get(modul)
+    if pilihan in ("telconusa", "blueprint"):
+        return pilihan
+    url = (cfg["WEBHOOK_URL"].get(modul) or "").rstrip("/")
+    return "telconusa" if url.endswith("/internal/events") else "blueprint"
+
+
+def secret_webhook(cfg, modul):
+    if kontrak(cfg, modul) == "telconusa":
+        return cfg.get("TELCONUSA_HMAC_SECRET")
+    return cfg["WEBHOOK_SECRET"].get(modul)
+
+
+def header_tanda_tangan(cfg, modul, body):
+    secret = secret_webhook(cfg, modul)
+    if kontrak(cfg, modul) == "telconusa":
+        return {"X-TelcoNusa-Signature": hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()}
+    return {"X-Signature": tanda_tangan(secret, body)}
+
+
 def webhook_siap(cfg, modul):
     """Event baru bisa dikirim kalau alamat webhook dan secret HMAC-nya sudah diisi."""
-    return bool(cfg["WEBHOOK_URL"].get(modul) and cfg["WEBHOOK_SECRET"].get(modul))
+    return bool(cfg["WEBHOOK_URL"].get(modul) and secret_webhook(cfg, modul))
 
 
 def tujuan_event(modul_mitra):
@@ -42,7 +66,7 @@ def kirim_satu(event, cfg):
                 **HEADER_NGROK,
                 "Content-Type": "application/json",
                 "X-Event-Source": "HRM",
-                "X-Signature": tanda_tangan(cfg["WEBHOOK_SECRET"][modul], body),
+                **header_tanda_tangan(cfg, modul, body),
                 "X-Correlation-Id": event["correlation_id"] or event["event_id"],
             })
             if resp.status_code >= 300:

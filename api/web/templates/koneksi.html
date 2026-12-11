@@ -17,6 +17,7 @@
     <div class="kv"><span>Minta token</span><b class="code-v">POST {{ alamat.url }}/api/v1/auth/token</b></div>
     <div class="kv"><span>Webhook event</span><b class="code-v">POST {{ alamat.url }}/api/v1/events</b></div>
     <div class="kv"><span>Dokumentasi</span><b class="code-v">{{ alamat.url }}/docs</b></div>
+    <div class="kv"><span>Untuk monorepo TelcoNusa</span><b class="code-v">HRM_API_URL={{ alamat.url }} · webhook {{ alamat.url }}/internal/events</b></div>
     {% if not alamat.aktif %}<div class="note warn mt-s">{{ ikon('alert') }}<span>Domain ngrok sudah diisi di .env, tapi tunnel-nya belum menyala. Jalankan <b>start.bat</b> (bukan start-lokal.bat) supaya kelompok lain bisa memanggil alamat ini.</span></div>{% endif %}
   {% else %}
     <div class="note">{{ ikon('info') }}<span>HRM sedang berjalan di laptop ini saja. Jalankan <b>start.bat</b> untuk membuka tunnel ngrok, lalu bagikan alamatnya ke CRM, SCM, dan Finance.</span></div>
@@ -29,10 +30,12 @@
   {% set nama = nama_modul(m.modul) %}
   <section class="card koneksi" aria-labelledby="h-{{ m.modul }}">
     <div class="card-h"><h2 id="h-{{ m.modul }}">{{ nama }}</h2><span class="sp"></span>{{ k.pil(m.ringkas[0], m.ringkas[1]) }}</div>
+    <p class="kecil faint kontrak-nama">Kontrak: {{ m.kontrak_nama }}</p>
 
     <h3>HRM ke {{ nama }}</h3>
     <div class="kv"><span>Server API</span>{{ st(m.server) }}</div>
-    {% if m.kontrak.hrm_panggil %}<div class="kv"><span>Token HRM</span>{{ st(m.token) }}</div>{% endif %}
+    {% if m.telconusa %}<div class="kv"><span>Token layanan</span>{{ st(m.token) }}</div>
+    {% elif m.kontrak.hrm_panggil %}<div class="kv"><span>Token HRM</span>{{ st(m.token) }}</div>{% endif %}
     <div class="kv"><span>Webhook event</span>
       {% if m.webhook_siap %}<b class="st ok">Siap{% if m.event.menunggu %}<small> · {{ m.event.menunggu }} menunggu</small>{% endif %}</b>
       {% else %}<b class="st warn">Belum diatur{% if m.event.menunggu %}<small> · {{ m.event.menunggu }} menunggu</small>{% endif %}</b>{% endif %}</div>
@@ -64,7 +67,7 @@
 
     <form class="aksi" method="post" action="/koneksi/{{ m.modul }}/uji" data-sibuk>
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="btn s sm"{% if not m.webhook_siap %} disabled title="Isi WEBHOOK_URL_{{ m.modul }} dan WEBHOOK_SECRET_{{ m.modul }} dulu"{% endif %}>{{ ikon('send') }}Kirim event uji</button>
+      <button class="btn s sm"{% if not m.webhook_siap %} disabled title="Isi WEBHOOK_URL_{{ m.modul }} dan {{ 'TELCONUSA_HMAC_SECRET' if m.telconusa else 'WEBHOOK_SECRET_' ~ m.modul }} dulu"{% endif %}>{{ ikon('send') }}Kirim event uji</button>
     </form>
   </section>
 {% endfor %}

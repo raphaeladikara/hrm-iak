@@ -550,7 +550,8 @@ details.aksi-p form{margin-top:6px}
 
 /* Koneksi modul */
 .koneksi{display:flex;flex-direction:column}
-.koneksi .card-h{margin-bottom:6px}
+.koneksi .card-h{margin-bottom:2px}
+.kontrak-nama{margin:0 0 4px}
 .koneksi h3{font-size:12px;font-weight:700;color:var(--muted);margin:14px 0 2px;display:flex;gap:6px;align-items:baseline}
 .koneksi h3 small{font-weight:500;font-size:11.5px}
 .koneksi .kv span{flex:none}

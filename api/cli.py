@@ -6,6 +6,7 @@
     py cli.py ekspor-openapi openapi.json
     py cli.py buat-akun EMP-0042 rina --peran KARYAWAN
     py cli.py akun-demo              5 akun demo, password dari DEMO_PASSWORD
+    py cli.py akun-mitra             akun login untuk aplikasi kelompok lain (monorepo TelcoNusa)
     py cli.py cek-db                 cek koneksi database (dipakai jalankan.ps1 sebelum start)
 """
 import argparse
@@ -59,6 +60,7 @@ def main():
     p.add_argument("--peran", default="KARYAWAN", help="pisahkan dengan koma, mis. KARYAWAN,STAF_HR")
     sub.add_parser("akun-demo")
     sub.add_parser("cek-db")
+    sub.add_parser("akun-mitra")
     args = parser.parse_args()
 
     if args.perintah == "cek-db":
@@ -103,6 +105,13 @@ def main():
                 sys.exit("Isi DEMO_PASSWORD di .env dulu (minimal 8 karakter)")
             dibuat = akun.buat_akun_demo(password)
             print("Akun demo dibuat: " + (", ".join(dibuat) if dibuat else "tidak ada, semua sudah ada"))
+        elif args.perintah == "akun-mitra":
+            from modules.akun import services as akun
+            password = cfg.get("DEMO_PASSWORD")
+            if not password or len(password) < 8:
+                sys.exit("Isi DEMO_PASSWORD di .env dulu (minimal 8 karakter)")
+            dibuat = akun.buat_akun_mitra(password)
+            print("Akun mitra dibuat: " + (", ".join(dibuat) if dibuat else "tidak ada, semua sudah ada"))
     finally:
         db.tutup_pool()
 

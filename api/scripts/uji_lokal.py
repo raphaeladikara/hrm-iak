@@ -37,7 +37,7 @@ def main():
             c.execute("create database hrm_test")
         uri = dasar.rsplit("/", 1)[0] + "/hrm_test"
         with psycopg.connect(uri, autocommit=True) as c:
-            for f in sorted(SQL.glob("0[1-6]_*.sql")):
+            for f in sorted(SQL.glob("0[1-8]_*.sql")):
                 c.execute(f.read_text(encoding="utf-8"))
                 print("dimuat", f.name, flush=True)
         env = dict(os.environ, TEST_DATABASE_URL=uri)

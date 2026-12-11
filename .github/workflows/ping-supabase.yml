@@ -1,0 +1,37 @@
+# Supabase free plan mem-pause project yang 7 hari tidak dipakai. Workflow ini menjalankan satu
+# query ringan setiap 2 hari supaya database HRM tetap hidup walaupun laptop tidak menyalakan API.
+#
+# Butuh secret repo DATABASE_URL (isinya sama dengan DATABASE_URL di api/.env). Pasang sekali dari
+# folder repo dengan PowerShell:
+#   (Select-String -Path api\.env -Pattern '^DATABASE_URL=(.*)').Matches[0].Groups[1].Value | gh secret set DATABASE_URL
+# Bisa juga dijalankan manual dari tab Actions > Ping Supabase > Run workflow.
+name: Ping Supabase
+
+on:
+  schedule:
+    - cron: "17 1 */2 * *"   # 08.17 WIB, setiap 2 hari
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet "psycopg[binary]==3.2.*"
+      - name: Query ringan ke schema hrm
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          python - <<'PY'
+          import os, sys, psycopg
+          url = os.environ.get("DATABASE_URL")
+          if not url:
+              sys.exit("Secret DATABASE_URL belum dipasang di Settings > Secrets and variables > Actions.")
+          with psycopg.connect(url, connect_timeout=20, prepare_threshold=None) as c:
+              n = c.execute("select count(*) from hrm.karyawan").fetchone()[0]
+              c.execute("select 1 from hrm.catatan_event limit 1")
+          print(f"Supabase hidup: {n} karyawan")
+          PY

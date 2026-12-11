@@ -19,40 +19,98 @@ function Gagal($pesan) {
     exit 1
 }
 
-if (-not (Test-Path ".env")) {
-    Copy-Item ".env.example" ".env"
+$ProgressPreference = "SilentlyContinue"   # Invoke-WebRequest jauh lebih cepat tanpa progress bar
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$tools = Join-Path (Split-Path $PSScriptRoot -Parent) ".tools"
+
+function Muat-Ulang-Path {
+    $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+}
+
+# ---------- api\.env ----------
+# Laptop baru cukup menempelkan DATABASE_URL dan DEMO_PASSWORD (minta ke Raphael lewat chat pribadi).
+# JWT_SECRET dibuat acak otomatis. File .env tidak ikut ke GitHub.
+function Baca-Env($kunci) {
+    $b = Select-String -Path ".env" -Pattern "^$kunci=(.*)$" | Select-Object -First 1
+    if ($b) { return $b.Matches[0].Groups[1].Value.Trim() } else { return "" }
+}
+
+function Tulis-Env($kunci, $nilai) {
+    $path = (Resolve-Path ".env").Path
+    $baris = [Collections.Generic.List[string]]([IO.File]::ReadAllLines($path))
+    $ada = $false
+    for ($i = 0; $i -lt $baris.Count; $i++) {
+        if ($baris[$i].StartsWith("$kunci=")) { $baris[$i] = "$kunci=$nilai"; $ada = $true }
+    }
+    if (-not $ada) { $baris.Add("$kunci=$nilai") }
+    [IO.File]::WriteAllLines($path, $baris, (New-Object Text.UTF8Encoding($false)))
+}
+
+if (-not (Test-Path ".env")) { Copy-Item ".env.example" ".env" }
+
+$url = Baca-Env "DATABASE_URL"
+if (-not $url -or $url -match "PROJECT_REF") {
     Write-Host ""
-    Write-Host "File api\.env baru dibuat dari .env.example. Isi dulu tiga baris ini, lalu jalankan lagi:"
-    Write-Host "  DATABASE_URL   alamat Supabase (Transaction pooler, port 6543)"
-    Write-Host "  JWT_SECRET     kunci acak minimal 32 karakter"
-    Write-Host "  DEMO_PASSWORD  password akun demo rina, teguh, lina, dimas, sari (sari juga Admin sistem)"
-    Write-Host "Isinya minta ke Raphael lewat chat pribadi. File .env tidak ikut ke GitHub."
-    Start-Process notepad.exe (Resolve-Path ".env")
-    exit 1
+    Write-Host "api\.env belum berisi alamat database. Tempel DATABASE_URL dari Raphael (diawali postgresql://)."
+    do { $url = (Read-Host "DATABASE_URL").Trim() } while ($url -notmatch "^postgres(ql)?://\S+")
+    Tulis-Env "DATABASE_URL" $url
+}
+if ((Baca-Env "JWT_SECRET").Length -lt 32) {
+    $acak = New-Object byte[] 36
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($acak)
+    Tulis-Env "JWT_SECRET" ([Convert]::ToBase64String($acak) -replace "[+/=]", "x")
+}
+if ((Baca-Env "DEMO_PASSWORD").Length -lt 8) {
+    Write-Host ""
+    Write-Host "Password akun demo (rina, teguh, lina, dimas, sari). Minta ke Raphael, minimal 8 karakter."
+    do { $pw = (Read-Host "DEMO_PASSWORD").Trim() } while ($pw.Length -lt 8)
+    Tulis-Env "DEMO_PASSWORD" $pw
 }
 
-$isi = Get-Content ".env" -Raw
-if ($isi -match "PROJECT_REF" -or $isi -notmatch "(?m)^JWT_SECRET=\S{32,}") {
-    Gagal "api\.env belum diisi: DATABASE_URL masih contoh atau JWT_SECRET kosong/terlalu pendek. Minta isinya ke Raphael."
-}
-
-# Cari Python 3.11 sampai 3.13. Versi lain belum dicoba dengan paket di requirements.txt.
+# ---------- Python ----------
+# Python 3.11 sampai 3.13. Versi lain belum dicoba dengan paket di requirements.txt.
 function Cari-Python {
     if (Get-Command py -ErrorAction SilentlyContinue) {
-        foreach ($v in "3.11", "3.12", "3.13") {
+        foreach ($v in "3.12", "3.11", "3.13") {
             & py "-$v" -c "import sys" 2>$null
             if ($LASTEXITCODE -eq 0) { return , @("py", "-$v") }
         }
     }
-    if (Get-Command python -ErrorAction SilentlyContinue) {
-        $ver = & python -c "import sys; print('%d.%d' % sys.version_info[:2])"
+    $cmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source -notlike "*WindowsApps*") {
+        $ver = & python -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null
         if ($ver -in "3.11", "3.12", "3.13") { return , @("python") }
     }
-    Gagal "Python 3.11, 3.12, atau 3.13 belum terpasang. Pasang dari python.org atau: winget install Python.Python.3.12"
+    foreach ($v in "312", "311", "313") {
+        $exe = Join-Path $env:LOCALAPPDATA "Programs\Python\Python$v\python.exe"
+        if (Test-Path $exe) { return , @($exe) }
+    }
+    return $null
+}
+
+function Pasang-Python {
+    Write-Host ""
+    Write-Host "Python belum terpasang. Memasang Python 3.12 untuk akun Windows ini (sekali saja, 2-5 menit)..."
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        & winget install -e --id Python.Python.3.12 --scope user --silent --accept-package-agreements --accept-source-agreements
+        Muat-Ulang-Path
+        if (Cari-Python) { return }
+    }
+    $exe = Join-Path $env:TEMP "python-3.12.10-amd64.exe"
+    try {
+        Invoke-WebRequest "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe" -OutFile $exe
+    } catch {
+        Gagal "Unduh Python gagal ($($_.Exception.Message)). Cek internet, atau pasang Python 3.12 dari python.org lalu jalankan lagi."
+    }
+    $p = Start-Process $exe -ArgumentList "/quiet", "InstallAllUsers=0", "PrependPath=1", "Include_launcher=1", "Include_test=0" -Wait -PassThru
+    if ($p.ExitCode -ne 0) { Gagal "Pemasang Python berhenti dengan kode $($p.ExitCode). Pasang manual dari python.org lalu jalankan lagi." }
+    Muat-Ulang-Path
 }
 
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
     $py = Cari-Python
+    if (-not $py) { Pasang-Python; $py = Cari-Python }
+    if (-not $py) { Gagal "Python sudah dipasang tapi belum terbaca. Tutup jendela ini lalu jalankan lagi." }
     Write-Host "Membuat .venv dengan $($py -join ' ')..."
     if ($py.Count -gt 1) { & $py[0] $py[1] -m venv .venv } else { & $py[0] -m venv .venv }
     if ($LASTEXITCODE -ne 0) { Gagal "Gagal membuat .venv." }
@@ -68,14 +126,47 @@ if (-not (Test-Path $tanda) -or (Get-Content $tanda -Raw).Trim() -ne $hash) {
     Set-Content $tanda $hash
 }
 
-# Mode lokal tidak ikut mengirim event ke kelompok lain. Pengiriman event cukup dari laptop yang
-# menjalankan start.bat (ngrok), supaya event tidak dikirim dari banyak laptop sekaligus.
-if ($Lokal) { $env:OUTBOX_OTOMATIS = "0" }
+# ---------- ngrok ----------
+function Cari-Ngrok {
+    $c = Get-Command ngrok -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    $lokal = Join-Path $tools "ngrok.exe"
+    if (Test-Path $lokal) { return $lokal }
+    return $null
+}
 
-# Domain ngrok bisa diisi di .env (NGROK_DOMAIN=nama.ngrok-free.dev).
-# Kalau kosong, ngrok memakai domain gratis bawaan akun.
-$baris = Select-String -Path ".env" -Pattern '^NGROK_DOMAIN=(.*)$' | Select-Object -First 1
-$domain = if ($baris) { $baris.Matches[0].Groups[1].Value.Trim() } else { "" }
+# Mengembalikan path ngrok yang siap dipakai, atau $null kalau tidak bisa (lalu lanjut mode lokal).
+function Siapkan-Ngrok {
+    $ngrok = Cari-Ngrok
+    if (-not $ngrok) {
+        Write-Host "ngrok belum ada. Mengunduh ngrok ke folder .tools (sekali saja)..."
+        try {
+            $zip = Join-Path $env:TEMP "ngrok-v3-windows-amd64.zip"
+            Invoke-WebRequest "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-windows-amd64.zip" -OutFile $zip
+            New-Item -ItemType Directory -Force $tools | Out-Null
+            Expand-Archive $zip $tools -Force
+        } catch {
+            Write-Host "Unduh ngrok gagal: $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+        $ngrok = Cari-Ngrok
+        if (-not $ngrok) { return $null }
+    }
+    & $ngrok config check *> $null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host ""
+        Write-Host "ngrok butuh authtoken (gratis). Daftar atau masuk di https://dashboard.ngrok.com,"
+        Write-Host "lalu salin dari menu Getting Started > Your Authtoken."
+        $tok = (Read-Host "Tempel authtoken (kosongkan untuk lanjut tanpa ngrok)").Trim()
+        if (-not $tok) { return $null }
+        & $ngrok config add-authtoken $tok *> $null
+        if ($LASTEXITCODE -ne 0) { Write-Host "ngrok menolak authtoken itu." -ForegroundColor Yellow; return $null }
+    }
+    if (Get-Process ngrok -ErrorAction SilentlyContinue) {
+        Write-Host "ngrok sudah berjalan di laptop ini (akun gratis hanya boleh satu tunnel)." -ForegroundColor Yellow
+        return $null
+    }
+    return $ngrok
+}
 
 # Port harus kosong. Kalau masih dipakai (misalnya jendela start sebelumnya belum ditutup),
 # cek kesehatan di bawah bisa "berhasil" padahal yang menjawab API lama.
@@ -83,22 +174,29 @@ if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyCon
     Gagal "Port $Port sudah dipakai program lain (mungkin jendela start sebelumnya masih terbuka). Tutup dulu, atau jalankan: .\jalankan.ps1 -Port 5050"
 }
 
+$ngrokExe = $null
 if (-not $Lokal) {
-    if (-not (Get-Command ngrok -ErrorAction SilentlyContinue)) {
-        Gagal "ngrok belum terpasang. Jalankan: winget install ngrok.ngrok, buka jendela baru, lalu: ngrok config add-authtoken <token dari dashboard.ngrok.com>"
-    }
-    & ngrok config check *> $null
-    if ($LASTEXITCODE -ne 0) {
-        Gagal "Konfigurasi ngrok belum ada. Jalankan: ngrok config add-authtoken <token dari dashboard.ngrok.com>"
-    }
-    if (Get-Process ngrok -ErrorAction SilentlyContinue) {
-        Gagal "ngrok sudah berjalan di laptop ini. Akun ngrok gratis hanya boleh satu tunnel; tutup ngrok yang lain dulu."
+    $ngrokExe = Siapkan-Ngrok
+    if (-not $ngrokExe) {
+        Write-Host "Lanjut tanpa ngrok: dashboard tetap bisa dibuka di laptop ini, tapi kelompok lain belum bisa memanggil." -ForegroundColor Yellow
+        $Lokal = [switch]$true
     }
 }
 
+# Mode lokal tidak ikut mengirim event ke kelompok lain. Pengiriman event cukup dari laptop yang
+# menjalankan start.bat (ngrok), supaya event tidak dikirim dari banyak laptop sekaligus.
+if ($Lokal) { $env:OUTBOX_OTOMATIS = "0" }
+
+# Domain ngrok bisa diisi di .env (NGROK_DOMAIN=nama.ngrok-free.dev).
+# Kalau kosong, ngrok memakai domain gratis bawaan akun.
+$domain = (Baca-Env "NGROK_DOMAIN") -replace "^https?://", "" -replace "/$", ""
+
 # Cek database dulu (maksimal 10 detik) supaya penyebab gagal langsung terlihat.
 & .venv\Scripts\python.exe cli.py cek-db
-if ($LASTEXITCODE -ne 0) { Gagal "Database belum tersambung. Baca pesan di atas." }
+if ($LASTEXITCODE -ne 0) { Gagal "Database belum tersambung. Baca pesan di atas. Kalau DATABASE_URL salah ketik, perbaiki di api\.env." }
+
+# Akun demo dibuat sekali di database bersama. Yang sudah ada dilewati, jadi aman dijalankan tiap start.
+& .venv\Scripts\python.exe cli.py akun-demo | Out-Null
 
 # Laptop tidak boleh sleep selama API menyala, supaya kelompok lain tetap bisa memanggil.
 Add-Type -Namespace Win32 -Name Daya -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
@@ -151,7 +249,7 @@ try {
     if (-not $Lokal) {
         $argNgrok = @("http", "$Port", "--log", "stdout", "--log-level", "warn")
         if ($domain) { $argNgrok += @("--url", "https://$domain") }
-        $tunnel = Start-Process -FilePath (Get-Command ngrok).Source -ArgumentList $argNgrok -NoNewWindow -PassThru
+        $tunnel = Start-Process -FilePath $ngrokExe -ArgumentList $argNgrok -NoNewWindow -PassThru
 
         # Alamat publik dibaca dari API lokal ngrok (port 4040), juga dipakai halaman Koneksi modul.
         $publik = $null
@@ -172,6 +270,9 @@ try {
         Write-Host "  Minta token   : POST $publik/api/v1/auth/token"
         Write-Host "  Webhook event : POST $publik/api/v1/events"
         Write-Host "  Dokumentasi   : $publik/docs"
+        Write-Host "Untuk kelompok di monorepo TelcoNusa (github.com/mirzamhy/telconusa):"
+        Write-Host "  HRM_API_URL   : $publik"
+        Write-Host "  Webhook event : POST $publik/internal/events"
         Write-Host "Status koneksi ke modul lain: buka /koneksi dengan akun Admin sistem."
     } else {
         Write-Host "Mode lokal: tanpa ngrok dan tanpa mengirim event ke modul lain."

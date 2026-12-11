@@ -15,14 +15,14 @@ panduan integrasi, penjelasan fitur dashboard, mockup, dan rencana pengembangan)
 
 ## Mulai cepat
 
-Yang perlu ada di laptop: Windows, Python 3.11, 3.12, atau 3.13 (centang "Add to PATH" atau pakai
-launcher `py`), dan koneksi internet untuk memasang paket pertama kali.
+Yang perlu ada di laptop: Windows 10/11 dan internet. Python dan ngrok tidak perlu dipasang dulu.
 
-1. Clone repo ini, lalu klik dua kali `start-lokal.bat`.
-2. Pada percobaan pertama, `api/.env` dibuat otomatis dari `api/.env.example` dan terbuka di Notepad.
-   Isi `DATABASE_URL`, `JWT_SECRET`, dan `DEMO_PASSWORD` (isinya minta ke Raphael lewat chat pribadi),
-   simpan, lalu klik dua kali `start-lokal.bat` lagi.
-3. Skrip membuat `.venv`, memasang paket (1-2 menit pertama kali, berikutnya langsung), lalu membuka
+1. Clone repo ini (atau unduh ZIP dari GitHub lalu ekstrak), lalu klik dua kali `start-lokal.bat`.
+2. Pada percobaan pertama, jendela hitam meminta `DATABASE_URL` dan `DEMO_PASSWORD` (minta ke Raphael lewat
+   chat pribadi). Tempel, tekan Enter. `api/.env` dibuat otomatis dan `JWT_SECRET` diacak sendiri.
+3. Kalau Python 3.11-3.13 belum ada, skrip memasang Python 3.12 untuk akun Windows itu (lewat winget, atau
+   unduhan python.org kalau winget tidak ada). Lalu skrip membuat `.venv`, memasang paket (1-2 menit pertama
+   kali, berikutnya langsung), membuat akun demo kalau belum ada, dan membuka
    `http://127.0.0.1:5000/`. Masuk dengan akun demo `rina`, `teguh`, `lina`, `dimas`, atau `sari`
    (`sari` adalah Manajer HR sekaligus Admin sistem, jadi bisa membuka halaman Koneksi modul).
 
@@ -36,6 +36,10 @@ Setelah itu cukup klik dua kali:
 | `start-lokal.bat` | Mencoba dashboard di laptop sendiri. Browser terbuka otomatis di `http://127.0.0.1:5000/` |
 | `start.bat` | Sama, ditambah tunnel ngrok supaya orang lain bisa membuka lewat alamat `https://<domain>.ngrok-free.dev` |
 
+`start.bat` mengunduh ngrok ke folder `.tools` kalau belum ada, lalu meminta authtoken ngrok (gratis, dari
+dashboard.ngrok.com) sekali saja. Kalau authtoken dikosongkan atau ngrok gagal, dashboard tetap menyala
+dalam mode lokal.
+
 Dashboard dan API ada di alamat yang sama: `/` untuk staf HR dan karyawan, `/api/v1/...` dan `/docs`
 untuk kelompok lain. Tutup jendela hitamnya untuk mematikan.
 
@@ -45,6 +49,16 @@ laptop yang menyalakan `start.bat`, supaya event tidak dikirim dari banyak lapto
 Sebelum API dinyalakan, skrip mengecek database dulu (maksimal 10 detik) dan menulis penyebabnya kalau gagal.
 Pesan "tenant/user not found" berarti project Supabase sedang di-pause (free plan pause setelah 7 hari tidak
 dipakai): buka dashboard Supabase, pilih project, lalu klik Restore.
+
+Supaya tidak sampai di-pause, workflow GitHub Actions `Ping Supabase` (`.github/workflows/ping-supabase.yml`)
+menjalankan satu query ringan setiap 2 hari. Workflow itu butuh secret repo `DATABASE_URL` yang dipasang sekali
+oleh pemilik repo dari folder repo:
+
+```powershell
+(Select-String -Path api\.env -Pattern '^DATABASE_URL=(.*)').Matches[0].Groups[1].Value | gh secret set DATABASE_URL
+```
+
+Cek hasilnya di tab Actions, atau jalankan manual lewat Run workflow.
 
 Kalau gagal: pesan "address already in use" atau "API berhenti saat start" biasanya berarti port 5000 dipakai aplikasi lain (tutup dulu, atau jalankan
 `api\jalankan.ps1 -Lokal -Buka -Port 5050`). "Database tidak bisa dihubungi" biasanya karena jaringan kampus
@@ -85,6 +99,29 @@ blueprint (contoh Rina: bruto 6.760.115, bersih 6.432.209). Slip terbit otomatis
 
 Event yang tujuannya belum diatur tidak dianggap terkirim. Event itu menunggu dan langsung dikirim begitu
 alamat dan secret-nya diisi.
+
+### Kelompok di monorepo TelcoNusa
+
+Kelompok yang memakai monorepo [mirzamhy/telconusa](https://github.com/mirzamhy/telconusa) tidak perlu
+mengubah kode. Di `.env` mereka, isi `HRM_API_URL` dengan alamat ngrok HRM (tanpa `/api/v1`). HRM ini
+menjawab kontrak `contracts/openapi/hrm.yaml` mereka:
+
+| Endpoint | Untuk |
+|---|---|
+| `POST /api/v1/auth/login`, `GET /api/v1/auth/me` | Login karyawan untuk crm-web, scm-web, finance-web. Kolom `email` diisi email kantor |
+| `GET /api/v1/employees/available?role=TECHNICIAN&city_code=JKT` | Manajer CRM memilih teknisi (`is_busy`, `open_tickets`, `kpi_score`) |
+| `GET /api/v1/employees/{code}` | Data karyawan dengan role, `department_code`, `cost_center_code`, status |
+| `GET /api/v1/referrals/{code}`, `POST /api/v1/referrals` | Cek dan buat kode referral staf sales |
+| `POST /internal/events` | `ticket.assigned`, `ticket.resolved`, `referral.used`, `technician.rated`, `payroll.paid`, `commission.finalized` |
+
+Di `api/.env` HRM, isi `TELCONUSA_JWT_SECRET` dan `TELCONUSA_HMAC_SECRET` dengan `JWT_SECRET` dan
+`HMAC_WEBHOOK_SECRET` monorepo, lalu arahkan `WEBHOOK_URL_<MODUL>` ke `<alamat mereka>/internal/events`.
+Event keluar ke alamat itu ditandatangani dengan header `X-TelcoNusa-Signature`, dan HRM memanggil API mereka
+dengan token layanan yang dibuat sendiri. Endpoint yang sama tetap melayani kelompok blueprint; bentuk
+jawabannya dipilih dari jenis token pemanggil.
+
+Akun login untuk aplikasi mereka (direktur, finance, SCM, gudang, CS) dibuat sekali dengan
+`api\.venv\Scripts\python api\cli.py akun-mitra` (password sama dengan `DEMO_PASSWORD`).
 
 Event keluar HRM: `employee.hired`, `employee.updated`, `employee.offboarding`, `employee.terminated`
 (ke semua modul), `leave.approved` (ke CRM), `payroll.approved` (ke Finance).

@@ -34,6 +34,14 @@ def muat_config():
         # Alamat API kelompok lain dan secret HRM di sana, untuk memanggil API mereka
         "BASE_URL": {m: os.getenv(f"BASE_URL_{m}") for m in MODUL_MITRA},
         "SECRET_HRM_DI": {m: os.getenv(f"HRM_CLIENT_SECRET_DI_{m}") for m in MODUL_MITRA},
+        # Kontrak tiap kelompok: blueprint (POST /api/v1/events, secret per kelompok) atau telconusa
+        # (monorepo: POST /internal/events, secret bersama). Kosong = ditebak dari WEBHOOK_URL.
+        "KONTRAK": {m: (os.getenv(f"KONTRAK_{m}") or "").strip().lower() or None for m in MODUL_MITRA},
+        # Kontrak monorepo TelcoNusa (github.com/mirzamhy/telconusa): satu JWT_SECRET dan satu
+        # HMAC_WEBHOOK_SECRET bersama untuk semua kelompok. Kosong = kontrak itu dimatikan.
+        "TELCONUSA_JWT_SECRET": os.getenv("TELCONUSA_JWT_SECRET") or None,
+        "TELCONUSA_HMAC_SECRET": os.getenv("TELCONUSA_HMAC_SECRET") or None,
+        "TELCONUSA_JWT_MENIT": int(os.getenv("TELCONUSA_JWT_MENIT", "480")),
         # Tanggal kerja tetap untuk demo dan tes (YYYY-MM-DD). Kosong = tanggal hari ini.
         "HARI_DEMO": os.getenv("HARI_DEMO") or None,
         # DEMO=1 menampilkan daftar akun demo di halaman masuk.

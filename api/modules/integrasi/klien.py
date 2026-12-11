@@ -14,10 +14,12 @@ HEADER_NGROK = {"ngrok-skip-browser-warning": "1"}
 
 
 class KlienModul:
-    def __init__(self, modul, base_url, client_secret, timeout=10):
+    def __init__(self, modul, base_url, client_secret, timeout=10, token_sendiri=None):
         if not base_url:
             raise ApiError(503, "PARTNER_NOT_CONFIGURED", f"BASE_URL_{modul} belum diisi di .env")
-        if not client_secret:
+        # Monorepo TelcoNusa: token layanan dibuat sendiri dengan JWT_SECRET bersama, tanpa POST /auth/token.
+        self.token_sendiri = token_sendiri
+        if not client_secret and not token_sendiri:
             raise ApiError(503, "PARTNER_NOT_CONFIGURED", f"HRM_CLIENT_SECRET_DI_{modul} belum diisi di .env")
         self.modul = modul
         self.base_url = base_url.rstrip("/")
@@ -27,6 +29,8 @@ class KlienModul:
         self._token_habis = 0
 
     def _ambil_token(self):
+        if self.token_sendiri:
+            return self.token_sendiri()
         if self._token and time.time() < self._token_habis - 30:
             return self._token
         try:
@@ -83,8 +87,18 @@ class KlienModul:
             page += 1
 
 
+SCOPE_HRM = ["commissions:read", "employee-loans:read", "budgets:check", "kpi:read"]
+
+
 def klien(cfg, modul):
-    return KlienModul(modul, cfg["BASE_URL"].get(modul), cfg["SECRET_HRM_DI"].get(modul))
+    from modules.integrasi.outbox import kontrak
+    token_sendiri = None
+    if kontrak(cfg, modul) == "telconusa":
+        if not cfg.get("TELCONUSA_JWT_SECRET"):
+            raise ApiError(503, "PARTNER_NOT_CONFIGURED", "TELCONUSA_JWT_SECRET belum diisi di .env")
+        from integrasi_api.telconusa import token_layanan_hrm
+        token_sendiri = lambda: token_layanan_hrm(cfg, SCOPE_HRM)  # noqa: E731
+    return KlienModul(modul, cfg["BASE_URL"].get(modul), cfg["SECRET_HRM_DI"].get(modul), token_sendiri=token_sendiri)
 
 
 # Fungsi yang dipakai HRM. Bentuk respons mitra masih usulan dan perlu

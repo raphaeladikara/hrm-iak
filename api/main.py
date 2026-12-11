@@ -66,6 +66,9 @@ def create_app(cfg=None):
 
     app.include_router(api_v1)
 
+    from integrasi_api.telconusa import router as telconusa
+    app.include_router(telconusa)
+
     from web import pasang_web
     pasang_web(app)
     return app

@@ -13,10 +13,9 @@ from datetime import datetime
 import requests
 
 from core import db, jejak
-from core.keamanan import tanda_tangan
 from core.waktu import WIB
 from modules.integrasi.klien import HEADER_NGROK
-from modules.integrasi.outbox import MODUL, webhook_siap
+from modules.integrasi.outbox import MODUL, header_tanda_tangan, kontrak, webhook_siap
 
 BATAS_DETIK = 5
 
@@ -49,8 +48,40 @@ KONTRAK = {
 }
 
 
+# Kontrak monorepo TelcoNusa (tracks/hrm.md dan EVENT_SUBSCRIBERS di services/shared/events.py).
+KONTRAK_TELCONUSA = {
+    "CRM": {
+        "mereka_panggil": ["POST /api/v1/auth/login", "GET /api/v1/employees/available",
+                           "GET /api/v1/employees/{code}", "GET /api/v1/referrals/{code}"],
+        "hrm_panggil": [],
+        "event_keluar": ["employee.hired", "employee.terminated"],
+        "event_masuk": ["referral.used", "ticket.assigned", "ticket.resolved", "technician.rated"],
+    },
+    "SCM": {
+        "mereka_panggil": ["POST /api/v1/auth/login"],
+        "hrm_panggil": [],
+        "event_keluar": ["employee.hired", "employee.terminated"],
+        "event_masuk": [],
+    },
+    "FINANCE": {
+        "mereka_panggil": ["POST /api/v1/auth/login"],
+        "hrm_panggil": [],
+        "event_keluar": ["employee.hired", "employee.terminated", "payroll.approved"],
+        "event_masuk": ["payroll.paid", "commission.finalized"],
+    },
+}
+
+
 def isian_env(cfg, m):
-    """Lima baris .env per modul. Nilainya tidak pernah ditampilkan, hanya terisi atau belum."""
+    """Baris .env per modul. Nilainya tidak pernah ditampilkan, hanya terisi atau belum."""
+    if kontrak(cfg, m) == "telconusa":
+        return [
+            ("TELCONUSA_JWT_SECRET", "JWT_SECRET bersama monorepo (token layanan dan login)",
+             bool(cfg.get("TELCONUSA_JWT_SECRET"))),
+            ("TELCONUSA_HMAC_SECRET", "HMAC_WEBHOOK_SECRET bersama monorepo", bool(cfg.get("TELCONUSA_HMAC_SECRET"))),
+            (f"WEBHOOK_URL_{m}", "Alamat mereka + /internal/events", bool(cfg["WEBHOOK_URL"].get(m))),
+            (f"BASE_URL_{m}", "Alamat API mereka", bool(cfg["BASE_URL"].get(m))),
+        ]
     return [
         (f"CLIENT_SECRET_{m}", "Secret yang HRM berikan ke mereka untuk minta token", bool(cfg["CLIENT_SECRET"].get(m))),
         (f"WEBHOOK_SECRET_{m}", "Secret HMAC event, sama di kedua sisi", bool(cfg["WEBHOOK_SECRET"].get(m))),
@@ -81,8 +112,9 @@ def cek_server(cfg, m):
     if not base:
         return {"status": "belum", "teks": "BASE_URL belum diisi"}
     mulai = time.perf_counter()
+    jalur = "/health" if kontrak(cfg, m) == "telconusa" else "/api/v1/health"
     try:
-        r = requests.get(f"{base}/api/v1/health", timeout=BATAS_DETIK, headers=HEADER_NGROK)
+        r = requests.get(f"{base}{jalur}", timeout=BATAS_DETIK, headers=HEADER_NGROK)
     except requests.Timeout:
         return {"status": "putus", "teks": f"Tidak menjawab dalam {BATAS_DETIK} detik"}
     except requests.RequestException as e:
@@ -97,6 +129,10 @@ def cek_server(cfg, m):
 
 def cek_token(cfg, m):
     """POST /api/v1/auth/token di server mereka dengan client_id HRM."""
+    if kontrak(cfg, m) == "telconusa":
+        if cfg.get("TELCONUSA_JWT_SECRET"):
+            return {"status": "ok", "teks": "Dibuat sendiri dengan JWT_SECRET bersama"}
+        return {"status": "belum", "teks": "TELCONUSA_JWT_SECRET belum diisi"}
     base = (cfg["BASE_URL"].get(m) or "").rstrip("/")
     secret = cfg["SECRET_HRM_DI"].get(m)
     if not base or not secret:
@@ -139,15 +175,15 @@ def statistik_event(m):
          where modul_mitra in (%(m)s, 'SEMUA')""", {"m": m, "awal": f"%{m}:%"})
 
 
-def _ringkas(m, server, token, siap_webhook, masuk):
+def _ringkas(m, server, token, siap_webhook, masuk, tn=False):
     """Satu label untuk kepala kartu."""
     if server["status"] == "belum" and not siap_webhook and not masuk:
         return ("", "Belum diatur")
     if server["status"] == "putus":
         return ("bad", "Tidak terjangkau")
     keluar_ok = server["status"] == "ok" and token["status"] in ("ok",) and siap_webhook
-    if m == "SCM":
-        # HRM tidak memanggil API SCM, jadi cukup server hidup dan webhook siap.
+    if m == "SCM" or tn:
+        # HRM tidak memanggil API mereka, jadi cukup server hidup dan webhook siap.
         keluar_ok = server["status"] == "ok" and siap_webhook
     if keluar_ok and masuk:
         return ("ok", "Tersambung dua arah")
@@ -170,11 +206,14 @@ def status_modul(app):
         ev = statistik_event(m)
         masuk_berhasil = any(x.get("berhasil") for x in j.values()) or bool(ev["masuk_terakhir"])
         siap = webhook_siap(cfg, m)
+        tn = kontrak(cfg, m) == "telconusa"
         hasil.append({
+            "kontrak_nama": "Monorepo TelcoNusa" if tn else "Blueprint", "telconusa": tn,
             "modul": m, "server": server[m], "token": token[m], "webhook_siap": siap,
             "webhook_url": cfg["WEBHOOK_URL"].get(m), "base_url": cfg["BASE_URL"].get(m),
-            "env": isian_env(cfg, m), "jejak": j, "event": ev, "kontrak": KONTRAK[m],
-            "ringkas": _ringkas(m, server[m], token[m], siap, masuk_berhasil),
+            "env": isian_env(cfg, m), "jejak": j, "event": ev,
+            "kontrak": KONTRAK_TELCONUSA[m] if tn else KONTRAK[m],
+            "ringkas": _ringkas(m, server[m], token[m], siap, masuk_berhasil, tn),
         })
     return hasil
 
@@ -196,7 +235,8 @@ def kirim_event_uji(cfg, m):
     """Kirim event hrm.ping bertanda tangan ke webhook mereka, langsung (tidak lewat outbox).
     Dipakai untuk memastikan alamat webhook dan WEBHOOK_SECRET sudah sama di kedua sisi."""
     if not webhook_siap(cfg, m):
-        return f"Webhook {m} belum diatur. Isi WEBHOOK_URL_{m} dan WEBHOOK_SECRET_{m} di .env."
+        rahasia = "TELCONUSA_HMAC_SECRET" if kontrak(cfg, m) == "telconusa" else f"WEBHOOK_SECRET_{m}"
+        return f"Webhook {m} belum diatur. Isi WEBHOOK_URL_{m} dan {rahasia} di .env."
     event_id = "evt_uji_" + uuid.uuid4().hex[:16]
     body = json.dumps({
         "event_id": event_id, "event_type": "hrm.ping", "version": 1,
@@ -207,7 +247,7 @@ def kirim_event_uji(cfg, m):
     try:
         r = requests.post(cfg["WEBHOOK_URL"][m], data=body, timeout=BATAS_DETIK, headers={
             **HEADER_NGROK, "Content-Type": "application/json", "X-Event-Source": "HRM",
-            "X-Signature": tanda_tangan(cfg["WEBHOOK_SECRET"][m], body), "X-Correlation-Id": event_id})
+            **header_tanda_tangan(cfg, m, body), "X-Correlation-Id": event_id})
     except requests.RequestException as e:
         return f"Webhook {m} tidak bisa dihubungi ({e.__class__.__name__})."
     if _galat_ngrok(r):
@@ -215,9 +255,11 @@ def kirim_event_uji(cfg, m):
     if r.status_code < 300:
         return f"Webhook {m} menerima event uji (HTTP {r.status_code}, {_ms(mulai)} ms)."
     if r.status_code == 401:
-        return f"{m} menolak tanda tangan (HTTP 401). WEBHOOK_SECRET_{m} belum sama di kedua sisi."
+        rahasia = "TELCONUSA_HMAC_SECRET" if kontrak(cfg, m) == "telconusa" else f"WEBHOOK_SECRET_{m}"
+        return f"{m} menolak tanda tangan (HTTP 401). {rahasia} belum sama di kedua sisi."
     if r.status_code == 404:
-        return f"{m} menjawab HTTP 404. Cek WEBHOOK_URL_{m}, harus berakhiran /api/v1/events."
+        akhir = "/internal/events" if kontrak(cfg, m) == "telconusa" else "/api/v1/events"
+        return f"{m} menjawab HTTP 404. Cek WEBHOOK_URL_{m}, harus berakhiran {akhir}."
     if r.status_code in (400, 422):
         return (f"Webhook {m} sampai dan tanda tangan lolos, tapi event uji ditolak (HTTP {r.status_code}). "
                 "Wajar kalau mereka menolak event_type yang tidak dikenal.")
