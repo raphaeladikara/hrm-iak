@@ -124,6 +124,22 @@ Semua tersimpan di database. Setelah tersambung, tidak perlu diisi ulang walaupu
 lagi, asal alamat ngrok kedua pihak tetap. Halaman Koneksi bisa dilihat Staf HR, Staf Payroll, dan Manajer HR (status
 saja); membuat key dan mengubah isian hanya Admin sistem.
 
+### Log koneksi
+
+Di bawah kartu-kartu itu ada **Log koneksi**: setiap panggilan kelompok lain ke API HRM (yang membawa API key) dan
+setiap panggilan HRM ke mereka, dengan waktu sampai detik, endpoint, kode HTTP, dan lamanya. Bisa disaring per kelompok
+dan per arah, dan diperbarui sendiri tiap 5 detik. Log lebih dari 14 hari dibuang otomatis.
+
+### Membuka beberapa role sekaligus untuk demo
+
+Sesi masuk disimpan per alamat. Jadi di satu komputer bisa dibuka beberapa akun sekaligus:
+
+- `http://127.0.0.1:5000` sebagai `sari` (melihat log), dan `http://localhost:5000` sebagai `lina` atau `dimas`.
+- Atau jendela biasa dan jendela Incognito/InPrivate, atau dua browser berbeda.
+- Alamat ngrok bisa jadi sesi ketiga.
+
+Dua tab biasa di alamat yang sama memakai sesi yang sama; masuk sebagai akun lain di tab kedua akan mengganti sesi tab pertama.
+
 ### Alur payroll dengan Finance
 
 | Langkah | Role (akun demo) | Halaman |

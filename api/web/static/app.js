@@ -63,6 +63,16 @@
     dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
   }
 
+  // ---------- Bagian yang dimuat ulang berkala (log koneksi) ----------
+  document.querySelectorAll('[data-muat-ulang]').forEach(el => {
+    const muat = () => {
+      if (document.hidden) return;
+      fetch(el.dataset.muatUlang, { headers: { 'X-Requested-With': 'fetch' } })
+        .then(r => (r.ok ? r.text() : null)).then(html => { if (html !== null) el.innerHTML = html; }).catch(() => {});
+    };
+    setInterval(muat, (+el.dataset.detik || 5) * 1000);
+  });
+
   // ---------- Klik dan keyboard ----------
   const AKSI = { tema, ciut, cari: bukaCmd, laci: () => laci(true), 'tutup-laci': () => laci(false) };
   document.addEventListener('click', e => {

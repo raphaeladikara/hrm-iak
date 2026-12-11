@@ -10,6 +10,7 @@ bearer = HTTPBearer(auto_error=False)
 
 def kenali_pemanggil(request: Request, kred: HTTPAuthorizationCredentials | None):
     modul = mitra.kenali(kred.credentials) if kred else None
+    request.state.mitra = modul  # dibaca middleware log di main.py
     if modul:
         mitra.catat_panggilan(modul, f"{request.method} {request.url.path}")
     return modul

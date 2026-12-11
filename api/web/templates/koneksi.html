@@ -70,4 +70,22 @@ HRM_API_KEY={{ m.api_key_hrm }}</pre>
   </section>
 {% endfor %}
 </div>
+
+<section class="card" aria-labelledby="h-log">
+  <div class="card-h"><h2 id="h-log">Log koneksi</h2><span class="sp"></span>
+    <span class="faint kecil"><span class="titik-langsung" aria-hidden="true"></span>diperbarui tiap 5 detik</span></div>
+  {% set q = '&arah=' ~ (saring_arah or '') %}
+  <div class="saring">
+    <nav class="seg" aria-label="Saring kelompok">
+      <a href="/koneksi?arah={{ saring_arah or '' }}#h-log"{% if not saring_modul %} aria-current="true"{% endif %}>Semua</a>
+      {% for m in mitra %}<a href="/koneksi?log={{ m.kode }}{{ q }}#h-log"{% if saring_modul == m.kode %} aria-current="true"{% endif %}>{{ m.nama }}</a>{% endfor %}
+    </nav>
+    <nav class="seg" aria-label="Saring arah">
+      <a href="/koneksi?log={{ saring_modul or '' }}#h-log"{% if not saring_arah %} aria-current="true"{% endif %}>Dua arah</a>
+      <a href="/koneksi?log={{ saring_modul or '' }}&arah=MASUK#h-log"{% if saring_arah == 'MASUK' %} aria-current="true"{% endif %}>Kelompok lain → HRM</a>
+      <a href="/koneksi?log={{ saring_modul or '' }}&arah=KELUAR#h-log"{% if saring_arah == 'KELUAR' %} aria-current="true"{% endif %}>HRM → kelompok lain</a>
+    </nav>
+  </div>
+  <div data-muat-ulang="/koneksi/log?log={{ saring_modul or '' }}{{ q }}" data-detik="5" aria-live="polite">{% include "_log_koneksi.html" %}</div>
+</section>
 {% endblock %}

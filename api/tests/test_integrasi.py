@@ -295,3 +295,37 @@ def test_kpi_diambil_dari_crm(client, monkeypatch):
     n = db.satu("""select nilai_kpi, sumber_kpi, referensi_kpi_external from hrm.penilaian_kinerja
                     where karyawan_id = 'EMP-0042' and tahun = 2026 and kuartal = 2""")
     assert float(n["nilai_kpi"]) == 87.5 and n["sumber_kpi"] == "CRM" and n["referensi_kpi_external"] == "KPI-77"
+
+
+# ---------- Log koneksi ----------
+
+def test_log_mencatat_dua_arah(client, monkeypatch):
+    h = kunci("SCM")
+    client.get("/api/v1/employees", headers=h)
+    client.get("/api/v1/payroll/PAY-2026-11", headers=h)
+    client.get("/api/v1/employees", headers={"Authorization": "Bearer palsu"})
+    client.get("/api/v1/health")  # tanpa key: tidak dicatat
+    masuk_scm = mitra.log_terbaru("SCM", "MASUK", 2)
+    assert [(x["endpoint"], x["status_http"]) for x in masuk_scm] == [
+        ("/api/v1/payroll/PAY-2026-11", 403), ("/api/v1/employees", 200)]
+    asing = mitra.log_terbaru(arah="MASUK", batas=1)[0]
+    assert asing["modul"] is None and asing["status_http"] == 401 and "tidak dikenal" in asing["keterangan"]
+
+    mitra.simpan("CRM", "https://crm.contoh", "kunci-crm", "EMP-0002")
+    monkeypatch.setattr("modules.integrasi.klien.requests.request",
+                        Palsu({"GET https://crm.contoh/api/v1/kpi": (404, {})}))
+    from modules.integrasi import klien
+    with pytest.raises(Exception):
+        klien.ambil_kpi("EMP-0042", "2026-Q1")
+    keluar = mitra.log_terbaru("CRM", "KELUAR", 1)[0]
+    assert keluar["endpoint"] == "/api/v1/kpi" and keluar["status_http"] == 404 and keluar["durasi_ms"] is not None
+
+    masuk(client, "sari")
+    html = client.get("/koneksi?log=SCM&arah=MASUK").text
+    assert "Log koneksi" in html and "/api/v1/payroll/PAY-2026-11" in html and 'data-muat-ulang="/koneksi/log?log=SCM&amp;arah=MASUK"' in html
+    potongan = client.get("/koneksi/log?log=CRM&arah=KELUAR").text
+    assert "<html" not in potongan and "/api/v1/kpi" in potongan and "/api/v1/employees" not in potongan
+    masuk(client, "lina")
+    assert client.get("/koneksi/log").status_code == 200
+    masuk(client, "rina")
+    assert client.get("/koneksi/log", follow_redirects=False).status_code in (303, 403)

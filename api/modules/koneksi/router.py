@@ -5,7 +5,7 @@ from fastapi.concurrency import run_in_threadpool
 from core import mitra
 from modules.integrasi import klien
 from web.akses import butuh_menu, cek_csrf
-from web.tampilan import alihkan, render
+from web.tampilan import alihkan, render, templates
 
 from . import services
 
@@ -21,11 +21,25 @@ def _modul(m, p):
     return m
 
 
+def _saring(log, arah):
+    return (log if log in mitra.MODUL else None), (arah if arah in ("MASUK", "KELUAR") else None)
+
+
 @router.get("/koneksi")
-async def koneksi(request: Request, p=Depends(butuh_menu("koneksi"))):
+async def koneksi(request: Request, log: str = "", arah: str = "", p=Depends(butuh_menu("koneksi"))):
     # Cek server kelompok lain memanggil jaringan, jadi dijalankan di thread supaya API tidak tertahan.
     isi = await run_in_threadpool(services.isi_halaman, request.app.state.cfg)
-    return render(request, "koneksi.html", aktif="koneksi", boleh_atur="ADMIN_SISTEM" in p.peran, **isi)
+    m, a = _saring(log, arah)
+    baris = await run_in_threadpool(mitra.log_terbaru, m, a)
+    return render(request, "koneksi.html", aktif="koneksi", boleh_atur="ADMIN_SISTEM" in p.peran,
+                  log=baris, saring_modul=m, saring_arah=a, **isi)
+
+
+@router.get("/koneksi/log")
+def log_saja(request: Request, log: str = "", arah: str = "", p=Depends(butuh_menu("koneksi"))):
+    """Potongan tabel log untuk dimuat ulang otomatis, tanpa mengecek server kelompok lain."""
+    m, a = _saring(log, arah)
+    return templates.TemplateResponse(request, "_log_koneksi_isi.html", {"log": mitra.log_terbaru(m, a)})
 
 
 @router.post("/koneksi/{m}/api-key")
