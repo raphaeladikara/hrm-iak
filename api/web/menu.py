@@ -46,8 +46,6 @@ MENU = [
     _m("payroll", "Periode payroll", "money", "/payroll", {"STAF_PAYROLL", "MANAJER_HR"}, "Payroll"),
     _m("komponen", "Komponen gaji", "slider", "/komponen-gaji", {"STAF_PAYROLL"}, "Payroll"),
     _m("slip_semua", "Slip semua karyawan", "doc", "/slip", {"STAF_PAYROLL"}, "Payroll"),
-    _m("integrasi", "Integrasi modul", "link", "/integrasi", {"STAF_HR", "MANAJER_HR", "ADMIN_SISTEM"},
-       "Sistem", "event_gagal"),
     _m("koneksi", "Koneksi modul", "pulse", "/koneksi", {"ADMIN_SISTEM"}, "Sistem"),
     _m("akun", "Akun & peran", "key", "/akun", {"STAF_HR", "MANAJER_HR", "ADMIN_SISTEM"}, "Sistem"),
 ]
@@ -61,10 +59,10 @@ LABEL_PERAN = {"KARYAWAN": "Karyawan", "ATASAN": "Atasan", "STAF_HR": "Staf HR",
 TAB_HP = {
     "karyawan": ["beranda", "absen", "cuti_saya", "slip"],
     "atasan": ["beranda", "persetujuan", "tim", "absen"],
-    "staf_hr": ["beranda", "karyawan", "cuti", "integrasi"],
+    "staf_hr": ["beranda", "karyawan", "cuti", "kinerja"],
     "staf_payroll": ["beranda", "payroll", "komponen", "slip_semua"],
-    "manajer_hr": ["beranda", "keputusan", "payroll", "integrasi"],
-    "koneksi": ["koneksi", "integrasi", "akun"],
+    "manajer_hr": ["beranda", "keputusan", "payroll", "karyawan"],
+    "koneksi": ["koneksi", "akun"],
 }
 
 

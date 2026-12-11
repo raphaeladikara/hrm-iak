@@ -183,10 +183,6 @@ if (-not $Lokal) {
     }
 }
 
-# Mode lokal tidak ikut mengirim event ke kelompok lain. Pengiriman event cukup dari laptop yang
-# menjalankan start.bat (ngrok), supaya event tidak dikirim dari banyak laptop sekaligus.
-if ($Lokal) { $env:OUTBOX_OTOMATIS = "0" }
-
 # Domain ngrok bisa diisi di .env (NGROK_DOMAIN=nama.ngrok-free.dev).
 # Kalau kosong, ngrok memakai domain gratis bawaan akun.
 $domain = (Baca-Env "NGROK_DOMAIN") -replace "^https?://", "" -replace "/$", ""
@@ -265,17 +261,11 @@ try {
         if (-not $publik) { Gagal "Tunnel ngrok tidak muncul setelah 20 detik." }
 
         Write-Host ""
-        Write-Host "Bagikan ke kelompok CRM, SCM, dan Finance:"
-        Write-Host "  Alamat API    : $publik/api/v1"
-        Write-Host "  Minta token   : POST $publik/api/v1/auth/token"
-        Write-Host "  Webhook event : POST $publik/api/v1/events"
-        Write-Host "  Dokumentasi   : $publik/docs"
-        Write-Host "Untuk kelompok di monorepo TelcoNusa (github.com/mirzamhy/telconusa):"
-        Write-Host "  HRM_API_URL   : $publik"
-        Write-Host "  Webhook event : POST $publik/internal/events"
-        Write-Host "Status koneksi ke modul lain: buka /koneksi dengan akun Admin sistem."
+        Write-Host "Alamat publik HRM: $publik"
+        Write-Host "Buka http://127.0.0.1:$Port/koneksi (akun Admin sistem) untuk API key yang dibagikan ke Finance dan CRM,"
+        Write-Host "dan untuk mengisi alamat API Finance dan CRM."
     } else {
-        Write-Host "Mode lokal: tanpa ngrok dan tanpa mengirim event ke modul lain."
+        Write-Host "Mode lokal: tanpa ngrok, kelompok lain tidak bisa memanggil API HRM."
     }
 
     if ($Buka) { Start-Process "http://127.0.0.1:$Port/" }

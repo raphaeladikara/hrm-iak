@@ -43,7 +43,7 @@ def penilaian(request: Request, karyawan_id: str = Form(""), tahun: int = Form(.
     tujuan = f"/kinerja?tahun={tahun}&kuartal={kuartal}"
     try:
         if sumber == "CRM" and not kpi:
-            r = ambil_kpi(request.app.state.cfg, karyawan_id, f"{tahun}-Q{kuartal}")
+            r = ambil_kpi(karyawan_id, f"{tahun}-Q{kuartal}")
             kpi = r.get("score") if isinstance(r, dict) else None
             referensi = referensi or (r.get("kpi_id") if isinstance(r, dict) else "")
             if kpi is None:

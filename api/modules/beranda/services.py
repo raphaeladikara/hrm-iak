@@ -3,7 +3,6 @@ from datetime import timedelta
 
 from core import db
 from core.waktu import BULAN3, HARI3, WIB, _menit, _sekarang
-from modules.integrasi.services import event_gagal, kode_galat, status_integrasi
 from modules.payroll.services import (
     _komponen,
     _pusat_biaya,
@@ -28,8 +27,6 @@ HITUNG = {
                                          (p.karyawan_id,)),
     "cuti_menunggu": lambda p: _n("""select count(*) as n from hrm.cuti
                                       where status_pengajuan in ('DIAJUKAN', 'DISETUJUI_TAHAP_1')"""),
-    "event_gagal": lambda p: _n("""select count(*) as n from hrm.catatan_event
-                                    where arah = 'KELUAR' and status_proses in ('GAGAL', 'DEAD_LETTER')"""),
 }
 
 
@@ -289,8 +286,7 @@ def beranda_staf_hr(p, hari):
     dep = db.semua("""select nama_departemen, jumlah_karyawan_aktif as jumlah from hrm.v_departemen
                        order by jumlah_karyawan_aktif desc, nama_departemen""")
     return {"ringkas": ringkas, "tindak": tindak, "departemen": dep,
-            "dep_maks": max([d["jumlah"] for d in dep] + [1]), "hadir": kehadiran(hari), "gagal": event_gagal(),
-            "kode_galat": kode_galat}
+            "dep_maks": max([d["jumlah"] for d in dep] + [1]), "hadir": kehadiran(hari)}
 
 
 def beranda_staf_payroll(p, hari):
@@ -310,9 +306,6 @@ def beranda_staf_payroll(p, hari):
     lembur = db.satu("""select coalesce(sum(total_jam), 0) as jam from hrm.lembur
                          where status_pengajuan = 'DISETUJUI' and tanggal between %s and %s""",
                      (per["periode_mulai"], per["periode_akhir"]))["jam"]
-    komisi_event = db.satu("""select dibuat_pada from hrm.catatan_event
-                               where arah = 'MASUK' and jenis_event = 'commission.finalized' and referensi_id = %s
-                               order by dibuat_pada desc limit 1""", (per["kode_periode"],))
     sebelum = periode_sebelum(per)
     riwayat = db.semua("""select p.kode_periode, p.status_periode, p.tgl_bayar_rencana, p.ref_jurnal_finance,
                                  coalesce(sum(pk.total_pendapatan + pk.total_beban_perusahaan), 0) as biaya
@@ -322,8 +315,6 @@ def beranda_staf_payroll(p, hari):
             "ringkas": _ringkas_payroll(pid), "lalu": _ringkas_payroll(sebelum["periode_payroll_id"]) if sebelum else None,
             "sebelum": sebelum, "masukan": masukan, "lembur_jam": lembur,
             "pendapatan": _komponen(pid, ["PENDAPATAN"]), "potongan": _komponen(pid, ["POTONGAN", "BEBAN_PERUSAHAAN"]),
-            "komisi_event": komisi_event,
-            "komisi_ditarik": any(m["sumber_komponen"] == "FINANCE" for m in masukan),
             "riwayat": riwayat, "pusat_biaya": _pusat_biaya(pid),
             "saya_penghitung": per["dihitung_oleh_id"] == p.karyawan_id}
 
@@ -348,7 +339,7 @@ def beranda_manajer_hr(p, hari):
     return {"periode": per, "ringkas": _ringkas_payroll(per["periode_payroll_id"]) if per else None,
             "lalu": _ringkas_payroll(sebelum["periode_payroll_id"]) if sebelum else None, "sebelum": sebelum,
             "pusat_biaya": _pusat_biaya(per["periode_payroll_id"]) if per else [],
-            "keputusan": keputusan, "kontrak": kontrak, "integrasi": status_integrasi(hari),
+            "keputusan": keputusan, "kontrak": kontrak,
             "jumlah_keputusan": HITUNG["keputusan_manajer"](p),
-            "hadir": kehadiran(hari), "gagal": event_gagal(), "kode_galat": kode_galat,
+            "hadir": kehadiran(hari),
             "saya_penghitung": bool(per) and per["dihitung_oleh_id"] == p.karyawan_id}

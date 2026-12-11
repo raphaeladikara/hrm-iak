@@ -1,10 +1,12 @@
 """Kueri periode payroll, komponen gaji, dan slip."""
 from core import db
 from core.errors import GagalPutus
+from modules.payroll import finance
 
 TAHAP = [("DRAFT", "Draf", "Absensi dan lembur dikumpulkan"), ("CALCULATED", "Dihitung", "Staf Payroll"),
-         ("HR_APPROVED", "Disetujui HR", "Manajer HR"), ("FINANCE_APPROVED", "Disetujui Finance", "Manajer Keuangan"),
-         ("PAID", "Dibayar", "Kabar payroll.paid dari Finance")]
+         ("HR_APPROVED", "Disetujui HR", "Manajer HR, lalu rincian dikirim ke Finance"),
+         ("FINANCE_APPROVED", "Invoice Finance", "Invoice diambil dari Finance"),
+         ("PAID", "Lunas", "Ditandai lunas oleh Staf Payroll")]
 
 
 def tahap_periode(status):
@@ -91,9 +93,7 @@ def detail_periode(kode):
         persetujuan=db.semua("""select pp.*, k.nama_lengkap as nama from hrm.persetujuan_payroll pp
                                   join hrm.karyawan k on k.karyawan_id = pp.penyetuju_id
                                  where pp.periode_payroll_id = %s order by pp.waktu_keputusan""", (pid,)),
-        komisi_event=db.satu("""select dibuat_pada from hrm.catatan_event where arah = 'MASUK'
-                                  and jenis_event = 'commission.finalized' and referensi_id = %s
-                                order by dibuat_pada desc limit 1""", (p["kode_periode"],)))
+        tagihan=finance.tagihan(pid))
     return p
 
 

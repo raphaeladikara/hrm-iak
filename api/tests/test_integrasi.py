@@ -1,192 +1,112 @@
-"""Uji alur integrasi HRM terhadap database yang baru diisi supabase/01-06.
+"""Tes integrasi yang tersisa: halaman Koneksi, payroll ke Finance, KPI dari CRM. Jalankan lewat scripts/uji_lokal.py.
 
-Jalankan berurutan (tes saling bergantung):
-    set TEST_DATABASE_URL=postgresql://...  lalu  py -m pytest -v
+Server Finance dan CRM dipalsukan dengan mengganti requests.request di modules.integrasi.klien.
 """
-import json
 import os
+import re
+from types import SimpleNamespace
+from urllib.parse import unquote
 
 import pytest
+import requests
 from fastapi.testclient import TestClient
 
-from core import db
-from core.keamanan import tanda_tangan
+from core import db, pengaturan
 from main import create_app
+from modules.akun import services as akun
 
-SECRET = {"CRM": "rahasia-crm", "SCM": "rahasia-scm", "FINANCE": "rahasia-finance"}
-HOOK = {"CRM": "hook-crm", "SCM": "hook-scm", "FINANCE": "hook-finance"}
+PW = "demo-rahasia-123"
 
 
 @pytest.fixture(scope="module")
-def app():
+def client():
     dsn = os.environ.get("TEST_DATABASE_URL")
     if not dsn:
         pytest.skip("TEST_DATABASE_URL belum diisi")
-    cfg = {
-        "DATABASE_URL": dsn, "DB_POOL_MAX": 1, "JWT_SECRET": "x" * 40, "JWT_MENIT": 60,
-        "CLIENT_SECRET": SECRET, "WEBHOOK_SECRET": HOOK,
-        "WEBHOOK_URL": {m: f"https://{m.lower()}.test/api/v1/events" for m in SECRET},
-        "BASE_URL": {m: f"https://{m.lower()}.test" for m in SECRET},
-        "SECRET_HRM_DI": {m: "s" for m in SECRET},
-    }
-    return create_app(cfg)
-
-
-@pytest.fixture(scope="module")
-def client(app):
-    # Context manager menjalankan lifespan, jadi pool database dibuka dan ditutup di sini.
-    with TestClient(app) as c:
+    cfg = {"DATABASE_URL": dsn, "DB_POOL_MAX": 2, "JWT_SECRET": "w" * 40, "JWT_MENIT": 60,
+           "HARI_DEMO": "2026-11-24", "DEMO": True}
+    with TestClient(create_app(cfg)) as c:
+        akun.buat_akun_demo(PW)
         yield c
 
 
-def token(client, modul):
-    r = client.post("/api/v1/auth/token", json={"grant_type": "client_credentials",
-                                                 "client_id": modul, "client_secret": SECRET[modul]})
-    assert r.status_code == 200
-    return {"Authorization": "Bearer " + r.json()["access_token"]}
+def masuk(c, username):
+    c.cookies.clear()
+    token = re.search(r'name="csrf" value="([^"]+)"', c.get("/masuk").text).group(1)
+    assert c.post("/masuk", data={"username": username, "password": PW, "csrf": token, "lanjut": "/"},
+                  follow_redirects=False).status_code == 303
 
 
-def test_health(client):
-    assert client.get("/api/v1/health").json()["database"] == "ok"
+def kirim(c, alamat, **data):
+    data["csrf"] = re.search(r'name="csrf" value="([^"]+)"', c.get("/").text).group(1)
+    r = c.post(alamat, data=data, follow_redirects=False)
+    assert r.status_code == 303, (alamat, r.status_code, r.text[:300])
+    return unquote(r.cookies.get("hrm_flash") or "")
 
 
-def test_token_salah_ditolak(client):
-    r = client.post("/api/v1/auth/token", json={"grant_type": "client_credentials",
-                                                 "client_id": "SCM", "client_secret": "salah"})
-    assert r.status_code == 401
-    assert r.json()["error"]["code"] == "INVALID_CLIENT"
+class Palsu:
+    """Pengganti requests.request: mencatat panggilan dan menjawab sesuai jalur."""
+
+    def __init__(self, jawaban):
+        self.jawaban, self.panggilan = jawaban, []
+
+    def __call__(self, metode, url, headers=None, timeout=None, **kw):
+        self.panggilan.append(SimpleNamespace(metode=metode, url=url, headers=headers, **kw))
+        for awal, (kode, isi) in self.jawaban.items():
+            if f"{metode} {url}".startswith(awal):
+                return SimpleNamespace(status_code=kode, content=b"x", json=lambda isi=isi: isi)
+        raise requests.ConnectionError("tidak ada")
 
 
-def test_scope_dibatasi(client):
-    r = client.get("/api/v1/payroll-runs/PAY-2026-11/summary", headers=token(client, "SCM"))
-    assert r.status_code == 403
+@pytest.fixture
+def finance(monkeypatch):
+    pengaturan.simpan({"FINANCE_URL": "https://finance.contoh/", "FINANCE_API_KEY": "kunci-finance"}, "EMP-0002")
+    palsu = Palsu({})
+    monkeypatch.setattr("modules.integrasi.klien.requests.request", palsu)
+    return palsu
 
 
-def test_detail_karyawan_tanpa_data_pribadi(client):
-    r = client.get("/api/v1/employees/EMP-0042", headers=token(client, "CRM"))
-    assert r.status_code == 200
-    assert r.json()["position"]["work_group"] == "TEKNISI"
-    teks = json.dumps(r.json())
-    assert "gaji" not in teks and "rekening" not in teks and "nik" not in teks
-
-
-def test_rantai_penyetuju_po(client):
-    r = client.get("/api/v1/employees/EMP-0008/approvers?doc_type=PURCHASE_ORDER&amount=50000000",
-                   headers=token(client, "SCM"))
-    assert [a["position"] for a in r.json()["approvers"]] == ["Manajer SCM", "Manajer Keuangan"]
-
-
-def test_pengaju_tidak_menyetujui_sendiri(client):
-    # PO dari Manajer SCM sendiri: tahap 1 naik ke atasannya (Direktur Utama).
-    r = client.get("/api/v1/employees/EMP-0006/approvers?doc_type=PURCHASE_ORDER&amount=5000000",
-                   headers=token(client, "SCM"))
-    assert [a["position"] for a in r.json()["approvers"]] == ["Direktur Utama"]
-
-
-def test_teknisi_tersedia(client):
-    r = client.get("/api/v1/employees/available?role=TEKNISI&area=AREA-JKT-SEL&date=2026-11-24&shift=SFT-PAGI",
-                   headers=token(client, "CRM"))
-    assert r.json()["total"] == 1 and r.json()["data"][0]["employee_id"] == "EMP-0042"
-
-
-def test_ringkasan_belum_siap_sebelum_hr(client):
-    r = client.get("/api/v1/payroll-runs/PAY-2026-11/summary", headers=token(client, "FINANCE"))
-    assert r.status_code == 409
-
-
-def test_ringkasan_setelah_hr_approve(client):
+def periode_hr_approved(kode, mulai, akhir):
     with db.transaksi() as conn:
-        conn.execute("insert into hrm.persetujuan_payroll (periode_payroll_id, tahap, penyetuju_id, keputusan) "
-                     "select periode_payroll_id, 'HR', 'EMP-0002', 'DISETUJUI' from hrm.periode_payroll "
-                     "where kode_periode = 'PAY-2026-11'")
-    r = client.get("/api/v1/payroll-runs/PAY-2026-11/summary", headers=token(client, "FINANCE"))
-    assert r.status_code == 200
-    assert r.json()["totals"]["net_pay"] == 6432209
-    assert r.json()["totals"]["total_cost"] == 7374515
+        pid = conn.execute("""insert into hrm.periode_payroll (kode_periode, periode_mulai, periode_akhir, tgl_bayar_rencana, dibuat_oleh_id)
+                              values (%s, %s, %s, %s, 'EMP-0003') returning periode_payroll_id""",
+                           (kode, mulai, akhir, akhir)).fetchone()["periode_payroll_id"]
+        conn.execute("""insert into hrm.payroll_karyawan (periode_payroll_id, karyawan_id, departemen_id, gaji_pokok_snapshot,
+                                                          total_pendapatan, total_potongan, total_beban_perusahaan, gaji_bersih,
+                                                          status_perhitungan)
+                        select %s, k.karyawan_id, j.departemen_id, k.gaji_pokok, 6000000, 300000, 600000, 5700000, 'CALCULATED'
+                          from hrm.karyawan k join hrm.jabatan j using (jabatan_id)
+                         where k.karyawan_id in ('EMP-0043', 'EMP-0044')""", (pid,))
+        conn.execute("update hrm.periode_payroll set status_periode = 'CALCULATED', dihitung_oleh_id = 'EMP-0003' "
+                     "where periode_payroll_id = %s", (pid,))
+        conn.execute("""insert into hrm.persetujuan_payroll (periode_payroll_id, tahap, penyetuju_id, keputusan)
+                        values (%s, 'HR', 'EMP-0002', 'DISETUJUI')""", (pid,))
+    return pid
 
 
-def test_approval_finance_salah_orang(client):
-    h = dict(token(client, "FINANCE"), **{"Idempotency-Key": "k-salah"})
-    r = client.post("/api/v1/payroll-runs/PAY-2026-11/approval", headers=h,
-                    json={"decision": "APPROVED", "approver_id": "EMP-0005"})
-    assert r.status_code == 403
+def status(pid):
+    return db.satu("select status_periode from hrm.periode_payroll where periode_payroll_id = %s", (pid,))["status_periode"]
 
 
-def test_approval_finance_idempoten(client):
-    h = dict(token(client, "FINANCE"), **{"Idempotency-Key": "k-1"})
-    body = {"decision": "APPROVED", "approver_id": "EMP-0004", "journal_ref": "JV-2026-11-0099"}
-    r1 = client.post("/api/v1/payroll-runs/PAY-2026-11/approval", headers=h, json=body)
-    r2 = client.post("/api/v1/payroll-runs/PAY-2026-11/approval", headers=h, json=body)
-    assert r1.status_code == 200 and r1.json()["status"] == "FINANCE_APPROVED"
-    assert r2.json() == r1.json()
+# ---------- Data contoh yang dipakai tes lain ----------
+
+def test_pay_2026_11_dibayar_lewat_finance(client, finance):
+    """PAY-2026-11 (Rina, angka blueprint) dibawa sampai PAID. test_modul memakai slip-nya."""
+    pid = db.satu("select periode_payroll_id from hrm.periode_payroll where kode_periode = 'PAY-2026-11'")["periode_payroll_id"]
+    db.satu("""insert into hrm.persetujuan_payroll (periode_payroll_id, tahap, penyetuju_id, keputusan)
+               values (%s, 'HR', 'EMP-0002', 'DISETUJUI') returning 1""", (pid,))
+    finance.jawaban = {"POST https://finance.contoh/api/v1/payroll-requests":
+                           (201, {"invoice_no": "INV-2026-11", "amount": 6_432_209, "status": "ISSUED"})}
+    masuk(client, "dimas")
+    pesan = kirim(client, f"/payroll/{pid}/kirim-finance")
+    assert "terkirim" in pesan and "berbeda" not in pesan
+    assert status(pid) == "FINANCE_APPROVED"
+    kirim(client, f"/payroll/{pid}/lunas")
+    assert status(pid) == "PAID"
 
 
-def kirim_event(client, sumber, event):
-    body = json.dumps(event).encode()
-    return client.post("/api/v1/events", content=body,
-                       headers={"Content-Type": "application/json", "X-Event-Source": sumber, "X-Signature": tanda_tangan(HOOK[sumber], body)})
-
-
-def test_webhook_tanda_tangan_salah(client):
-    r = client.post("/api/v1/events", json={"x": 1},
-                    headers={"X-Event-Source": "FINANCE", "X-Signature": "sha256=palsu"})
-    assert r.status_code == 401
-
-
-def test_webhook_payroll_paid_dan_duplikat(client):
-    event = {"event_id": "evt_fin_001", "event_type": "payroll.paid", "version": 1, "source": "finance",
-             "correlation_id": "PAY-2026-11",
-             "data": {"payroll_run_id": "PAY-2026-11", "payments": [
-                 {"employee_id": "EMP-0042", "status": "PAID", "payment_ref": "TRF-0001",
-                  "paid_at": "2026-11-28T09:00:00+07:00"}]}}
-    r1 = kirim_event(client, "FINANCE", event)
-    r2 = kirim_event(client, "FINANCE", event)
-    assert r1.json()["status"] == "DIPROSES"
-    assert r2.json()["status"] == "DUPLICATE"
-    status = db.satu("select status_periode from hrm.periode_payroll where kode_periode = 'PAY-2026-11'")
-    assert status["status_periode"] == "PAID"
-
-
-def test_outbox_terkirim_dengan_hmac(app, client, monkeypatch):
-    diterima = []
-
-    class Resp:
-        status_code = 200
-
-    def palsu_post(url, data, headers, timeout):
-        diterima.append((url, data, headers))
-        return Resp()
-
-    monkeypatch.setattr("modules.integrasi.outbox.requests.post", palsu_post)
-    from modules.integrasi.outbox import kirim_batch
-    n = kirim_batch(app.state.cfg, batas=100)
-    assert n >= 9
-    url, data, headers = next(d for d in diterima if json.loads(d[1])["event_type"] == "payroll.approved")
-    assert url.startswith("https://finance.test")
-    assert headers["X-Signature"] == tanda_tangan(HOOK["FINANCE"], data)
-    # DEAD_LETTER tidak diambil worker lagi (data contoh punya satu, menunggu "Kirim ulang").
-    sisa = db.satu("select count(*) as n from hrm.catatan_event "
-                   "where arah='KELUAR' and status_proses not in ('TERKIRIM','DEAD_LETTER')")
-    assert sisa["n"] == 0
-
-
-def test_outbox_gagal_dijadwalkan_ulang(app, client, monkeypatch):
-    with db.transaksi() as conn:
-        conn.execute("update hrm.karyawan set status_kerja = 'RESIGNED', tgl_keluar = '2026-12-31' "
-                     "where karyawan_id = 'EMP-0005'")
-
-    def mati(*a, **k):
-        import requests
-        raise requests.ConnectionError()
-
-    monkeypatch.setattr("modules.integrasi.outbox.requests.post", mati)
-    from modules.integrasi.outbox import kirim_batch
-    assert kirim_batch(app.state.cfg) == 0
-    ev = db.satu("select * from hrm.catatan_event where jenis_event = 'employee.terminated'")
-    assert ev["status_proses"] == "GAGAL" and ev["jumlah_percobaan"] == 1 and ev["coba_lagi_pada"]
-
-
-def test_tarik_komisi_dan_pinjaman(app, client, monkeypatch):
+def test_siapkan_pay_2026_12_dengan_komisi_dan_pinjaman():
+    """PAY-2026-12 Draf berisi komisi dan cicilan pinjaman (data contoh), dihitung di test_modul."""
     with db.transaksi() as conn:
         conn.execute("insert into hrm.periode_payroll (kode_periode, periode_mulai, periode_akhir, "
                      "tgl_bayar_rencana, dibuat_oleh_id) values ('PAY-2026-12','2026-11-21','2026-12-20',"
@@ -195,37 +115,129 @@ def test_tarik_komisi_dan_pinjaman(app, client, monkeypatch):
                      "gaji_pokok_snapshot) select p.periode_payroll_id, 'EMP-0042', j.departemen_id, 5000000 "
                      "from hrm.periode_payroll p, hrm.karyawan k join hrm.jabatan j using (jabatan_id) "
                      "where p.kode_periode = 'PAY-2026-12' and k.karyawan_id = 'EMP-0042'")
-    monkeypatch.setattr("modules.payroll.finance.ambil_komisi",
-                        lambda app, p: [{"employee_id": "EMP-0042", "commission_id": "COM-000077", "amount": 40000}])
-    monkeypatch.setattr("modules.payroll.finance.ambil_pinjaman",
-                        lambda app, p: [{"employee_id": "EMP-0042", "loan_id": "LOAN-0012", "installment": 250000}])
-    from modules.payroll.finance import tarik_komponen_finance
-    hasil = tarik_komponen_finance(app.state.cfg, "PAY-2026-12")
-    hasil2 = tarik_komponen_finance(app.state.cfg, "PAY-2026-12")
-    assert hasil == hasil2 == {"komisi": 1, "pinjaman": 1, "karyawan_tidak_ada_di_periode": []}
-    n = db.satu("select count(*) as n from hrm.detail_payroll where ref_sumber_external in ('COM-000077','LOAN-0012')")
-    assert n["n"] == 2
+        for kode, nominal, ref in (("KOMISI", 40000, "COM-000077"), ("POT_PINJAMAN", 250000, "LOAN-0012")):
+            conn.execute("""insert into hrm.detail_payroll (payroll_karyawan_id, komponen_id, nominal, ref_sumber_external)
+                            select pk.payroll_karyawan_id, kg.komponen_id, %s, %s
+                              from hrm.payroll_karyawan pk join hrm.periode_payroll p using (periode_payroll_id),
+                                   hrm.komponen_gaji kg
+                             where p.kode_periode = 'PAY-2026-12' and pk.karyawan_id = 'EMP-0042'
+                               and kg.kode_komponen = %s""", (nominal, ref, kode))
 
 
-def test_worker_outbox_tetap_jalan_walau_gagal(monkeypatch):
-    # Worker di dalam API harus terus berputar walaupun satu putaran error.
-    import asyncio
+# ---------- Halaman Koneksi ----------
 
-    from main import jalankan_outbox
-    panggilan = []
+def test_koneksi_simpan_alamat_dan_buat_api_key(client, monkeypatch):
+    monkeypatch.setattr("modules.integrasi.klien.requests.request", Palsu({"GET https://crm.contoh/api/v1/health": (200, {})}))
+    masuk(client, "sari")
+    assert "Alamat harus diawali https://" in kirim(client, "/koneksi/CRM", url="crm.contoh")
+    assert "Koneksi CRM disimpan" in kirim(client, "/koneksi/CRM", url="https://crm.contoh/", api_key="rahasia-crm-123")
+    assert pengaturan.ambil("CRM_URL") == "https://crm.contoh"
+    # Simpan lagi tanpa mengetik API key: key lama tetap.
+    kirim(client, "/koneksi/CRM", url="https://crm.contoh")
+    assert pengaturan.ambil("CRM_API_KEY") == "rahasia-crm-123"
+    html = client.get("/koneksi").text
+    assert "Tersambung" in html and "rahasia-crm-123" not in html
 
-    def palsu(cfg):
-        panggilan.append(1)
-        if len(panggilan) == 1:
-            raise RuntimeError("database sibuk")
-        return 0
+    kirim(client, "/koneksi/api-key")
+    key = pengaturan.ambil("HRM_API_KEY")
+    assert key.startswith("hrm_") and key in client.get("/koneksi").text
 
-    monkeypatch.setattr("modules.integrasi.outbox.kirim_batch", palsu)
 
-    async def jalan():
-        tugas = asyncio.create_task(jalankan_outbox({"OUTBOX_JEDA_DETIK": 0.05}))
-        await asyncio.sleep(0.3)
-        tugas.cancel()
+def test_koneksi_hanya_admin_sistem(client):
+    masuk(client, "lina")
+    assert client.get("/koneksi", follow_redirects=False).status_code in (303, 403)
 
-    asyncio.run(jalan())
-    assert len(panggilan) >= 3
+
+# ---------- API HRM untuk Finance ----------
+
+def test_api_rincian_payroll_butuh_api_key(client):
+    kunci = pengaturan.buat_api_key_hrm("EMP-0002")
+    assert client.get("/api/v1/payroll/PAY-2026-11").status_code == 401
+    assert client.get("/api/v1/payroll/PAY-2026-11", headers={"Authorization": "Bearer salah"}).status_code == 401
+    r = client.get("/api/v1/payroll/PAY-2026-11", headers={"Authorization": f"Bearer {kunci}"})
+    assert r.status_code == 200
+    rina = next(k for k in r.json()["employees"] if k["employee_id"] == "EMP-0042")
+    assert rina["net_pay"] > 0 and rina["account_number"] and rina["bank_name"]
+    assert client.get("/api/v1/payroll/PAY-2026-12", headers={"Authorization": f"Bearer {kunci}"}).status_code == 409
+    assert client.get("/api/v1/health").json()["status"] == "ok"
+
+
+# ---------- Payroll ke Finance ----------
+
+def test_kirim_rincian_ambil_invoice_lalu_lunas(client, finance):
+    pid = periode_hr_approved("PAY-2028-01", "2027-12-21", "2028-01-20")
+    finance.jawaban = {
+        "POST https://finance.contoh/api/v1/payroll-requests": (201, {"status": "RECEIVED"}),
+        "GET https://finance.contoh/api/v1/payroll-requests/PAY-2028-01":
+            (200, {"invoice_no": "INV-PAY-0001", "invoice_date": "2028-01-22", "amount": 11_400_000, "status": "ISSUED"}),
+    }
+    masuk(client, "dimas")
+    assert "terkirim ke Finance" in kirim(client, f"/payroll/{pid}/kirim-finance")
+    kirim_ = finance.panggilan[-1]
+    assert kirim_.headers["Authorization"] == "Bearer kunci-finance"
+    assert kirim_.json["payroll_id"] == "PAY-2028-01" and kirim_.json["employee_count"] == 2
+    assert kirim_.json["total_net_pay"] == 11_400_000 and kirim_.json["employees"][0]["account_number"]
+    assert status(pid) == "HR_APPROVED"
+
+    assert "Ambil invoice dari Finance dulu" in kirim(client, f"/payroll/{pid}/lunas")
+    assert status(pid) == "HR_APPROVED"
+    assert "Invoice dari Finance tersimpan" in kirim(client, f"/payroll/{pid}/ambil-invoice")
+    assert status(pid) == "FINANCE_APPROVED"
+    assert "INV-PAY-0001" in client.get("/payroll?p=PAY-2028-01").text
+
+    assert "ditandai lunas" in kirim(client, f"/payroll/{pid}/lunas")
+    assert status(pid) == "PAID"
+    hasil = db.semua("""select t.status_transfer, t.ref_pembayaran_finance, s.status_terbit
+                          from hrm.payroll_karyawan pk join hrm.hasil_transfer_gaji t using (payroll_karyawan_id)
+                          join hrm.slip_gaji s using (payroll_karyawan_id) where pk.periode_payroll_id = %s""", (pid,))
+    assert len(hasil) == 2 and all(h["status_transfer"] == "BERHASIL" and h["ref_pembayaran_finance"] == "INV-PAY-0001"
+                                   and h["status_terbit"] == "TERBIT" for h in hasil)
+
+
+def test_invoice_belum_terbit_dan_nominal_beda(client, finance):
+    pid = periode_hr_approved("PAY-2028-02", "2028-01-21", "2028-02-20")
+    finance.jawaban = {"POST https://finance.contoh/api/v1/payroll-requests": (201, {}),
+                       "GET https://finance.contoh/api/v1/payroll-requests/PAY-2028-02": (200, {"status": "PENDING"})}
+    masuk(client, "dimas")
+    kirim(client, f"/payroll/{pid}/kirim-finance")
+    assert "belum menerbitkan invoice" in kirim(client, f"/payroll/{pid}/ambil-invoice")
+    finance.jawaban["GET https://finance.contoh/api/v1/payroll-requests/PAY-2028-02"] = (200, {"invoice_no": "INV-2", "amount": 1})
+    assert "berbeda dengan total gaji bersih" in kirim(client, f"/payroll/{pid}/ambil-invoice")
+
+
+def test_finance_mati_pakai_file_dan_invoice_manual(client, finance):
+    pid = periode_hr_approved("PAY-2028-03", "2028-02-21", "2028-03-20")
+    masuk(client, "dimas")
+    assert "tidak bisa dihubungi" in kirim(client, f"/payroll/{pid}/kirim-finance")
+    r = client.get(f"/payroll/{pid}/rincian.json")
+    assert r.status_code == 200 and r.json()["employee_count"] == 2
+    assert "Invoice dicatat" in kirim(client, f"/payroll/{pid}/catat-invoice", no_invoice="INV-MANUAL-7",
+                                      tgl_invoice="2028-03-22", nominal="11.400.000")
+    assert status(pid) == "FINANCE_APPROVED"
+    kirim(client, f"/payroll/{pid}/lunas")
+    assert status(pid) == "PAID"
+
+
+def test_finance_tanpa_alamat_dan_peran_lain(client):
+    pid = periode_hr_approved("PAY-2028-04", "2028-03-21", "2028-04-20")
+    pengaturan.simpan({"FINANCE_URL": ""}, "EMP-0002")
+    masuk(client, "dimas")
+    assert "belum diisi di halaman Koneksi" in kirim(client, f"/payroll/{pid}/kirim-finance")
+    masuk(client, "sari")
+    data = {"csrf": re.search(r'name="csrf" value="([^"]+)"', client.get("/").text).group(1)}
+    assert client.post(f"/payroll/{pid}/lunas", data=data, follow_redirects=False).status_code == 403
+
+
+# ---------- KPI dari CRM ----------
+
+def test_kpi_diambil_dari_crm(client, monkeypatch):
+    pengaturan.simpan({"CRM_URL": "https://crm.contoh", "CRM_API_KEY": "kunci-crm"}, "EMP-0002")
+    palsu = Palsu({"GET https://crm.contoh/api/v1/kpi": (200, {"score": 87.5, "kpi_id": "KPI-77"})})
+    monkeypatch.setattr("modules.integrasi.klien.requests.request", palsu)
+    masuk(client, "lina")
+    kirim(client, "/kinerja/penilaian", karyawan_id="EMP-0042", tahun="2026", kuartal="2", perilaku="80",
+          kehadiran="90", sumber="CRM")
+    assert palsu.panggilan[-1].params == {"employee_id": "EMP-0042", "period": "2026-Q2"}
+    n = db.satu("""select nilai_kpi, sumber_kpi, referensi_kpi_external from hrm.penilaian_kinerja
+                    where karyawan_id = 'EMP-0042' and tahun = 2026 and kuartal = 2""")
+    assert float(n["nilai_kpi"]) == 87.5 and n["sumber_kpi"] == "CRM" and n["referensi_kpi_external"] == "KPI-77"

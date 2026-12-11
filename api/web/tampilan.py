@@ -77,7 +77,7 @@ def lajur(kunci):
     return sum(map(ord, kunci or "")) % 6 + 1
 
 
-NAMA_MODUL = {"CRM": "CRM", "SCM": "SCM", "FINANCE": "Finance", "SEMUA": "Semua modul"}
+NAMA_MODUL = {"CRM": "CRM", "FINANCE": "Finance"}
 
 
 def nama_modul(kode):

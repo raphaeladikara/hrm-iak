@@ -39,7 +39,7 @@
     <form class="form-kolom" method="post" action="/kinerja/penilaian" data-sibuk>
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tahun" value="{{ tahun }}"><input type="hidden" name="kuartal" value="{{ kuartal }}">
       <div class="field"><label for="p-k">Karyawan</label><select id="p-k" name="karyawan_id" required>{% for o in semua if o.karyawan_id != pengguna.karyawan_id %}<option value="{{ o.karyawan_id }}">{{ o.nama }} · {{ o.jabatan }}</option>{% endfor %}</select></div>
-      <div class="field"><label for="p-s">Sumber KPI</label><select id="p-s" name="sumber"><option value="INTERNAL">Internal (isi manual)</option><option value="CRM">CRM (GET /kpi, untuk sales dan teknisi)</option><option value="SCM">SCM</option></select></div>
+      <div class="field"><label for="p-s">Sumber KPI</label><select id="p-s" name="sumber"><option value="INTERNAL">Internal (isi manual)</option><option value="CRM">Ambil dari CRM (untuk sales dan teknisi)</option></select></div>
       <div class="dua"><div class="field"><label for="p-kpi">Nilai KPI</label><input id="p-kpi" type="number" name="kpi" min="0" max="100" step="0.01" placeholder="kosongkan jika dari CRM"></div>
         <div class="field"><label for="p-per">Perilaku</label><input id="p-per" type="number" name="perilaku" min="0" max="100" step="0.01" required></div></div>
       <div class="dua"><div class="field"><label for="p-had">Kehadiran</label><input id="p-had" type="number" name="kehadiran" min="0" max="100" step="0.01" placeholder="otomatis dari absensi"></div>

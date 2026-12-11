@@ -31,7 +31,7 @@
         <div class="field"><label for="u-r">Nomor rekening</label><input id="u-r" name="rekening" value="{{ kar.nomor_rekening or '' }}" inputmode="numeric"></div>
         <div class="field"><label>&nbsp;</label><button class="btn p">Simpan perubahan</button></div>
       </form>
-      <div class="faint kecil mt-s">Rekening hanya dikirim ke Finance lewat GET /employees/{id}/payee. Event employee.* tidak membawa rekening atau gaji.</div>
+      <div class="faint kecil mt-s">Rekening dipakai saat rincian pembayaran gaji dikirim ke Finance.</div>
       {% else %}
       <div class="grid k4" style="gap:12px">
         <div class="angka-kotak"><span>Jabatan</span><b>{{ kar.jabatan }}</b><small>{{ kar.departemen }}</small></div>
@@ -65,7 +65,7 @@
     <section class="card"><div class="card-h"><h2>Offboarding</h2></div>
       {% if offboarding and offboarding.status_proses in ('DIAJUKAN', 'DIPROSES') %}
         <div class="angka-kotak"><span>{{ KELUAR[offboarding.jenis_keluar] }}</span><b>Efektif {{ tgl(offboarding.tgl_efektif) }} {{ offboarding.tgl_efektif.year }}</b><small>{{ offboarding.alasan }}</small></div>
-        <div class="note mt-s">{{ ikon('info') }}<span>employee.offboarding sudah dikirim. CRM memindahkan pekerjaan, SCM mengecek barang, Finance mengecek pinjaman.</span></div>
+        <div class="note mt-s">{{ ikon('info') }}<span>Offboarding sedang diproses. Tandai selesai setelah serah terima beres.</span></div>
         <div class="aju-a mt">
           <form method="post" action="/karyawan/{{ kar.karyawan_id }}/offboarding/selesai" data-sibuk><input type="hidden" name="csrf" value="{{ csrf }}">
             <button class="btn p sm"{% if offboarding.tgl_efektif > hari %} disabled title="Bisa diselesaikan pada tanggal efektif"{% endif %}>Selesaikan dan nonaktifkan</button></form>
@@ -94,13 +94,9 @@
       {% if not sertifikat and not disiplin %}{{ ui.kosong('Tidak ada catatan', 'Sertifikat dan sanksi diatur di Kinerja & sertifikat.', 'badge', 'netral') }}{% endif %}
     </section>
 
-    <section class="card"><div class="card-h"><h2>Event ke modul lain</h2></div>
-      {% if event %}<div class="list">{% for e in event %}
-        <div class="row"><span class="tile">{{ ikon('link') }}</span><div class="t"><b>{{ e.jenis_event }}</b><span>{{ tgl(e.dibuat_pada) }} {{ jam(e.dibuat_pada) }}</span></div>{{ ui.pil_status(e.status_proses) }}</div>
-      {% endfor %}</div>
-      {% else %}{{ ui.kosong('Belum ada event', 'employee.hired, offboarding, dan terminated muncul di sini.', 'link', 'netral') }}{% endif %}
-      {% if bawahan %}<div class="faint kecil mt-s">Atasan dari: {{ bawahan|map(attribute='nama')|join(', ') }}.</div>{% endif %}
-    </section>
+    {% if bawahan %}<section class="card"><div class="card-h"><h2>Atasan dari</h2></div>
+      <div class="faint">{{ bawahan|map(attribute='nama')|join(', ') }}.</div>
+    </section>{% endif %}
   </div>
 </div>
 {% endblock %}

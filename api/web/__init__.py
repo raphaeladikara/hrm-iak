@@ -1,4 +1,4 @@
-"""Dashboard web HRMS. Dipasang ke aplikasi FastAPI yang sama dengan API integrasi."""
+"""Dashboard web HRMS. Dipasang ke aplikasi FastAPI yang sama dengan API /api/v1."""
 from urllib.parse import quote
 
 from fastapi.responses import RedirectResponse
@@ -30,7 +30,6 @@ def pasang_web(app):
     from modules.auth import router as auth
     from modules.beranda import router as beranda
     from modules.cuti import router as cuti
-    from modules.integrasi import router as integrasi
     from modules.karyawan import router as karyawan
     from modules.koneksi import router as koneksi
     from modules.kinerja import router as kinerja
@@ -45,7 +44,7 @@ def pasang_web(app):
     app.state.pembatas_login = PembatasLogin()
     app.state.halaman_galat = halaman_galat
     app.mount("/static", StaticFiles(directory=str(AKAR / "static")), name="static")
-    for modul in (auth, beranda, akun, integrasi, koneksi, karyawan, persetujuan, absensi, cuti, kinerja, rekrutmen, master, payroll,
+    for modul in (auth, beranda, akun, koneksi, karyawan, persetujuan, absensi, cuti, kinerja, rekrutmen, master, payroll,
                   placeholder):
         app.include_router(modul.router)
 

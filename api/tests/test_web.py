@@ -5,7 +5,6 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from core import db
 from main import create_app
 from modules.akun import services as akun
 from modules.auth import services as auth
@@ -21,8 +20,7 @@ def client():
     if not dsn:
         pytest.skip("TEST_DATABASE_URL belum diisi")
     cfg = {"DATABASE_URL": dsn, "DB_POOL_MAX": 2, "JWT_SECRET": "w" * 40, "JWT_MENIT": 60,
-           "CLIENT_SECRET": {"CRM": "rahasia-crm"}, "WEBHOOK_SECRET": {}, "WEBHOOK_URL": {},
-           "BASE_URL": {}, "SECRET_HRM_DI": {}, "HARI_DEMO": "2026-11-24", "DEMO": True}
+           "HARI_DEMO": "2026-11-24", "DEMO": True}
     with TestClient(create_app(cfg)) as c:
         akun.buat_akun_demo(PW)
         yield c
@@ -93,23 +91,14 @@ def test_keluar(client):
     assert client.get("/", follow_redirects=False).status_code == 303
 
 
-def test_token_api_tidak_bisa_jadi_sesi_dan_sebaliknya(client):
-    r = client.post("/api/v1/auth/token", json={"grant_type": "client_credentials", "client_id": "CRM",
-                                                 "client_secret": "rahasia-crm"})
-    token_api = r.json()["access_token"]
+def test_api_key_tidak_bisa_jadi_sesi(client):
     client.cookies.clear()
-    client.cookies.set("hrm_sesi", token_api)
+    client.cookies.set("hrm_sesi", "hrm_bukan-token-sesi")
     assert client.get("/", follow_redirects=False).status_code == 303
-
-    masuk(client, "rina")
-    token_web = client.cookies.get("hrm_sesi")
-    r = client.get("/api/v1/departments", headers={"Authorization": "Bearer " + token_web})
-    assert r.status_code == 401
-
 
 def test_beranda_tiap_peran(client):
     harapan = {"rina": "Absen hari ini", "teguh": "Menunggu keputusan Anda", "lina": "Beranda SDM",
-               "dimas": "Tahap periode", "sari": "Integrasi modul"}
+               "dimas": "Tahap periode", "sari": "Keputusan menunggu"}
     for u, teks in harapan.items():
         masuk(client, u)
         r = client.get("/")
@@ -179,15 +168,3 @@ def test_akun_nonaktif_langsung_tertolak(client):
     client.cookies.set("hrm_sesi", sesi_rina)
     assert client.get("/", follow_redirects=False).status_code == 303
     akun.ubah_status(pid, True)
-
-
-def test_integrasi_saring_dan_kirim_ulang(client):
-    db.satu("""insert into hrm.catatan_event (event_id, arah, jenis_event, modul_mitra, payload, status_proses, jumlah_percobaan)
-               values ('uji-gagal-1', 'KELUAR', 'employee.hired', 'SCM', '{}', 'DEAD_LETTER', 4)
-               on conflict do nothing returning 1""")
-    masuk(client, "sari")
-    r = client.get("/integrasi?f=gagal")
-    assert r.status_code == 200 and "employee.hired" in r.text and "Kirim ulang yang gagal" in r.text
-    r = client.post("/integrasi/kirim-ulang", data={"csrf": csrf(client, "/integrasi")}, follow_redirects=False)
-    assert r.status_code == 303
-    assert db.satu("select status_proses from hrm.catatan_event where event_id = 'uji-gagal-1'")["status_proses"] == "MENUNGGU"

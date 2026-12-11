@@ -1,44 +1,27 @@
-"""Titik masuk aplikasi: API integrasi (/api/v1) dan dashboard web dalam satu FastAPI.
+"""Titik masuk aplikasi: dashboard web dan API kecil /api/v1 untuk Finance, dalam satu FastAPI.
 
-Jalankan dengan: uvicorn main:create_app --factory --port 5000 (atau jalankan.ps1)
+Jalankan dengan: uvicorn main:create_app --factory --port 5000 (atau start.bat)
 """
-import asyncio
 import logging
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.cors import CORSMiddleware
 
 from core import db
 from core.config import muat_config
 from core.errors import pasang_penanganan
 
 DESKRIPSI = """
-API modul HRM PT TelkoNusa Digital untuk kelompok CRM, SCM, dan Finance.
+API modul HRM PT TelkoNusa Digital. Integrasinya cuma dua:
 
-1. Minta token di `POST /api/v1/auth/token` dengan client_id dan client_secret dari kelompok HRM.
-2. Kirim token di header `Authorization: Bearer <token>`.
-3. Event dikirim ke `POST /api/v1/events` dengan header `X-Event-Source` dan `X-Signature`.
+- **Finance (payroll)**: HRM mengirim rincian pembayaran gaji ke `POST /api/v1/payroll-requests` milik Finance,
+  lalu mengambil invoice dari `GET /api/v1/payroll-requests/{payroll_id}`. Finance juga bisa menarik rincian
+  yang sama dari `GET /api/v1/payroll/{payroll_id}` di sini.
+- **CRM (KPI)**: HRM mengambil nilai KPI dari `GET /api/v1/kpi?employee_id=&period=` milik CRM.
 
-Waktu memakai ISO 8601 +07:00, uang dalam rupiah bulat.
+Autentikasi: `Authorization: Bearer <API key>`. Uang dalam rupiah bulat.
 """
-
-
-log = logging.getLogger(__name__)
-
-
-async def jalankan_outbox(cfg):
-    """Kirim event yang menunggu setiap beberapa detik, selama API menyala."""
-    from modules.integrasi.outbox import kirim_batch
-    while True:
-        try:
-            n = await run_in_threadpool(kirim_batch, cfg)
-            if n:
-                log.info("%s event terkirim", n)
-        except Exception:
-            # Satu putaran gagal (misalnya database sedang sibuk) tidak boleh mematikan worker.
-            log.exception("Putaran outbox gagal, dicoba lagi nanti")
-        await asyncio.sleep(cfg.get("OUTBOX_JEDA_DETIK", 10))
 
 
 def create_app(cfg=None):
@@ -48,33 +31,19 @@ def create_app(cfg=None):
     @asynccontextmanager
     async def lifespan(app):
         db.buka_pool(cfg["DATABASE_URL"], cfg["DB_POOL_MAX"])
-        tugas = asyncio.create_task(jalankan_outbox(cfg)) if cfg.get("OUTBOX_OTOMATIS") else None
         yield
-        if tugas:
-            tugas.cancel()
-            with suppress(asyncio.CancelledError):
-                await tugas
         db.tutup_pool()
 
-    app = FastAPI(title="API HRM TelkoNusa", version="1.0.0", description=DESKRIPSI, lifespan=lifespan,
+    app = FastAPI(title="API HRM TelkoNusa", version="2.0.0", description=DESKRIPSI, lifespan=lifespan,
                   docs_url="/docs", openapi_url="/openapi.json")
     app.state.cfg = cfg
-    app.state.jejak = {}
     pasang_penanganan(app)
-
-    # Web kelompok lain (crm-web, scm-web, finance-web di monorepo TelcoNusa) memanggil login HRM langsung
-    # dari browser dengan token Bearer. Cookie tidak diizinkan lintas origin, jadi sesi dashboard tetap aman.
-    from fastapi.middleware.cors import CORSMiddleware
-    app.add_middleware(CORSMiddleware, allow_origins=cfg.get("CORS_ORIGINS") or ["*"], allow_credentials=False,
-                       allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-                       allow_headers=["Authorization", "Content-Type", "X-Correlation-Id", "ngrok-skip-browser-warning"])
+    # Web kelompok lain boleh memanggil API dari browser; cookie tidak ikut, jadi sesi dashboard tetap aman.
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False, allow_methods=["GET"],
+                       allow_headers=["Authorization", "ngrok-skip-browser-warning"])
 
     from integrasi_api.router import router as api_v1
-
     app.include_router(api_v1)
-
-    from integrasi_api.telconusa import router as telconusa
-    app.include_router(telconusa)
 
     from web import pasang_web
     pasang_web(app)

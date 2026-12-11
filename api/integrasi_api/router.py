@@ -1,21 +1,28 @@
-"""Semua endpoint /api/v1 untuk kelompok CRM, SCM, dan Finance."""
-from fastapi import APIRouter
+"""API HRM untuk kelompok lain. Hanya Finance yang memakai: menarik rincian pembayaran gaji.
+
+Autentikasi: Authorization: Bearer <API key HRM> (dibuat Admin sistem di halaman Koneksi modul).
+"""
+from fastapi import APIRouter, Depends
 
 from core import db
-from integrasi_api.event import router as r_event
-from integrasi_api.karyawan import router as r_karyawan
-from integrasi_api.payroll import router as r_payroll
-from integrasi_api.schemas import Kesehatan
-from integrasi_api.token import router as r_token
+from core.errors import ApiError, GagalPutus
+from core.keamanan import butuh_api_key
+from modules.payroll.finance import rincian_pembayaran
 
 router = APIRouter(prefix="/api/v1")
 
 
-@router.get("/health", response_model=Kesehatan, tags=["Lainnya"])
+@router.get("/health", tags=["Lainnya"])
 def health():
     db.satu("select 1")
     return {"status": "ok", "module": "hrm", "database": "ok"}
 
 
-for r in (r_token, r_karyawan, r_payroll, r_event):
-    router.include_router(r)
+@router.get("/payroll/{kode}", tags=["Payroll"], dependencies=[Depends(butuh_api_key)])
+def rincian_payroll(kode: str):
+    """Rincian pembayaran gaji per karyawan (rekening, gaji bersih, beban perusahaan) untuk Finance.
+    Isinya sama dengan yang HRM kirim ke POST /api/v1/payroll-requests milik Finance."""
+    try:
+        return rincian_pembayaran(kode)
+    except GagalPutus as e:
+        raise ApiError(404 if "tidak ditemukan" in str(e) else 409, "PAYROLL_NOT_READY", str(e))

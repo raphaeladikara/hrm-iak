@@ -160,32 +160,21 @@ def test_rekrutmen_sampai_offboarding(client):
     r, pesan = kirim(client, f"/rekrutmen/{pid}/terima", tgl_masuk="2026-11-24", gaji="5000000", area_id=str(area),
                      atasan_id="EMP-0007", ptkp="TK/0")
     kid = r.headers["location"].rsplit("/", 1)[1]
-    assert "diterima" in pesan and "Cek anggaran dilewati" in pesan
+    assert "diterima" in pesan
     k = db.satu("select * from hrm.karyawan where karyawan_id = %s", (kid,))
     assert k["status_kerja"] == "ONBOARDING" and k["pelamar_id"] == pid
-    assert db.satu("select 1 from hrm.catatan_event where jenis_event = 'employee.hired' and referensi_id = %s", (kid,))
     assert db.satu("select jenis_kontrak from hrm.kontrak_kerja where karyawan_id = %s", (kid,))["jenis_kontrak"] == "PROBATION"
     kirim(client, f"/rekrutmen/onboarding/{kid}/selesai")
     assert db.satu("select status_kerja from hrm.karyawan where karyawan_id = %s", (kid,))["status_kerja"] == "PROBATION"
-    ev = db.satu("""select payload from hrm.catatan_event where jenis_event = 'employee.updated' and referensi_id = %s
-                   order by dibuat_pada desc limit 1""", (kid,))
-    assert ev["payload"]["data"]["changed_fields"] == ["status"] and ev["payload"]["data"]["status"] == "PROBATION"
-    # Perubahan gaji tidak boleh bocor lewat event ke modul lain.
-    sebelum = db.satu("select count(*) as n from hrm.catatan_event where jenis_event = 'employee.updated'")["n"]
-    db.satu("update hrm.karyawan set gaji_pokok = gaji_pokok + 1 where karyawan_id = %s returning 1", (kid,))
-    assert db.satu("select count(*) as n from hrm.catatan_event where jenis_event = 'employee.updated'")["n"] == sebelum
-
     assert client.get(f"/karyawan/{kid}").status_code == 200
     assert "Calon atasan adalah bawahan" in kirim(client, "/karyawan/EMP-0007/ubah", jabatan_id=str(jabatan), atasan_id="EMP-0042",
                                                    gaji="9000000")[1]
     assert "minimal 30 hari" in kirim(client, f"/karyawan/{kid}/offboarding", jenis="RESIGN", efektif="2026-12-01",
                                       alasan="Pindah kota")[1]
     kirim(client, f"/karyawan/{kid}/offboarding", jenis="PHK", efektif="2026-11-24", alasan="Gagal masa percobaan")
-    assert db.satu("select 1 from hrm.catatan_event where jenis_event = 'employee.offboarding' and referensi_id = %s", (kid,))
     kirim(client, f"/karyawan/{kid}/offboarding/selesai")
     k = db.satu("select * from hrm.karyawan where karyawan_id = %s", (kid,))
     assert k["status_kerja"] == "TERMINATED" and str(k["tgl_keluar"]) == "2026-11-24"
-    assert db.satu("""select 1 from hrm.catatan_event where jenis_event = 'employee.terminated' and referensi_id = %s""", (kid,))
 
 
 def test_kehadiran_tim(client):
@@ -206,7 +195,7 @@ def test_slip_terbit_setelah_payroll_paid(client):
     assert client.get(f"/slip-saya/{lain['payroll_karyawan_id']}").status_code == 404
 
 
-def test_hitung_payroll_pakai_absensi_dan_tarikan_finance(client):
+def test_hitung_payroll_pakai_absensi(client):
     per = db.satu("select * from hrm.periode_payroll where kode_periode = 'PAY-2026-12'")
     assert per["status_periode"] == "DRAFT"
     masuk(client, "dimas")
@@ -218,7 +207,7 @@ def test_hitung_payroll_pakai_absensi_dan_tarikan_finance(client):
     rincian = {r["kode_komponen"]: r["nominal"] for r in db.semua(
         """select kg.kode_komponen, dp.nominal from hrm.detail_payroll dp join hrm.komponen_gaji kg using (komponen_id)
             where dp.payroll_karyawan_id = %s""", (rina["payroll_karyawan_id"],))}
-    # 23 Nov hadir tepat waktu (koreksi), 24 Nov hadir: 2 x 25.000. Komisi dan pinjaman dari Finance tetap ada.
+    # 23 Nov hadir tepat waktu (koreksi), 24 Nov hadir: 2 x 25.000. Komisi dan pinjaman dari data contoh tetap ada.
     assert rincian["TRANSPORT_MAKAN"] == 50_000 and rincian["KOMISI"] == 40_000 and rincian["POT_PINJAMAN"] == 250_000
     assert rina["total_pendapatan"] == 6_090_000
     assert rincian["PPH21"] == 63_624  # TER A 1% x (6.090.000 + 240.000 + 14.400 + 18.000)
@@ -263,7 +252,6 @@ def test_tambah_karyawan_langsung(client):
     assert k["nama_lengkap"] == "Budi Lama" and k["status_kerja"] == "PROBATION" and k["gaji_pokok"] == 7000000
     kk = db.satu("select * from hrm.kontrak_kerja where karyawan_id = %s", (kid,))
     assert kk["jenis_kontrak"] == "PROBATION" and (kk["tgl_akhir"] - kk["tgl_mulai"]).days == 89
-    assert db.satu("""select 1 from hrm.catatan_event where jenis_event = 'employee.hired' and referensi_id = %s""", (kid,))
     assert client.get(f"/karyawan/{kid}").status_code == 200
 
     # email dobel dan PKWT tanpa tanggal akhir ditolak dengan pesan, isian tetap ada
