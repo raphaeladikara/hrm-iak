@@ -249,6 +249,8 @@ try {
     Write-Host ""
     Write-Host "Dashboard : http://127.0.0.1:$Port/"
     Write-Host "API docs  : http://127.0.0.1:$Port/docs"
+    Write-Host "Demo banyak role sekaligus (sesi terpisah per alamat, buka di Chrome/Edge):"
+    Write-Host "  http://sari.localhost:$Port   http://lina.localhost:$Port   http://dimas.localhost:$Port   http://rina.localhost:$Port"
 
     if (-not $Lokal) {
         $argNgrok = @("http", "$Port", "--log", "stdout", "--log-level", "warn")
@@ -270,7 +272,7 @@ try {
 
         Write-Host ""
         Write-Host "Alamat publik HRM: $publik"
-        Write-Host "Buka http://127.0.0.1:$Port/koneksi (akun Admin sistem) untuk API key yang dibagikan ke Finance dan CRM,"
+        Write-Host "Buka http://127.0.0.1:$Port/koneksi (akun Admin sistem) untuk API key yang dibagikan ke Finance, CRM, dan SCM,"
         Write-Host "dan untuk mengisi alamat API Finance dan CRM."
     } else {
         Write-Host "Mode lokal: tanpa ngrok, kelompok lain tidak bisa memanggil API HRM."
