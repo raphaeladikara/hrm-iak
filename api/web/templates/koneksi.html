@@ -1,49 +1,71 @@
 {% extends "dasar.html" %}
 {% import "_komponen.html" as k %}
-{% block sub %}HRM tersambung ke dua kelompok saja: Finance untuk payroll dan CRM untuk KPI.{% endblock %}
+{% block sub %}Koneksi dua arah HRM dengan Finance, CRM, dan SCM. Dicek langsung setiap halaman ini dibuka.{% endblock %}
 
-{% macro st(hasil) %}{% set kelas = {'ok': 'ok', 'putus': 'bad'}.get(hasil.status, 'warn') %}<b class="st {{ kelas }}">{{ hasil.teks }}{% if hasil.ms is defined %}<small> · {{ hasil.ms }} ms</small>{% endif %}</b>{% endmacro %}
+{% macro st(hasil) %}{% set kelas = {'ok': 'ok', 'putus': 'bad'}.get(hasil.status, '') %}<b class="st {{ kelas }}">{{ 'Belum diisi' if hasil.status == 'belum' else hasil.teks }}{% if hasil.ms is defined %}<small> · {{ hasil.ms }} ms</small>{% endif %}</b>{% endmacro %}
 
 {% block isi %}
 <section class="card" aria-labelledby="h-alamat">
-  <div class="card-h"><h2 id="h-alamat">Bagikan ke kelompok lain</h2><span class="sp"></span>
+  <div class="card-h"><h2 id="h-alamat">Alamat HRM</h2><span class="sp"></span>
     {% if alamat.aktif %}{{ k.pil('ok', 'ngrok aktif') }}{% elif alamat.url %}{{ k.pil('warn', 'ngrok belum jalan') }}{% else %}{{ k.pil('', 'Hanya di laptop ini') }}{% endif %}
     <a class="btn s sm" href="/koneksi">{{ ikon('refresh') }}Cek ulang</a>
   </div>
   {% if alamat.url %}
-    <div class="kv"><span>Alamat HRM</span><b class="code-v">{{ alamat.url }}</b></div>
-    <div class="kv"><span>Rincian payroll (untuk Finance)</span><b class="code-v">GET {{ alamat.url }}/api/v1/payroll/{payroll_id}</b></div>
-    <div class="kv"><span>Dokumentasi API</span><b class="code-v">{{ alamat.url }}/docs</b></div>
-    {% if not alamat.aktif %}<div class="note warn mt-s">{{ ikon('alert') }}<span>Tunnel ngrok belum menyala. Jalankan <b>start.bat</b> (bukan start-lokal.bat) supaya kelompok lain bisa memanggil alamat ini.</span></div>{% endif %}
+    <div class="kv"><span>Alamat publik</span><b class="code-v">{{ alamat.url }}</b></div>
+    <div class="kv"><span>Dokumentasi API</span><b class="code-v"><a class="link" href="/docs" target="_blank">{{ alamat.url }}/docs</a></b></div>
+    {% if not alamat.aktif %}<div class="note warn mt-s">{{ ikon('alert') }}<span>Tunnel ngrok belum menyala. Jalankan <b>start.bat</b> (bukan start-lokal.bat) supaya kelompok lain bisa memanggil HRM.</span></div>{% endif %}
   {% else %}
-    <div class="note">{{ ikon('info') }}<span>HRM sedang berjalan di laptop ini saja. Jalankan <b>start.bat</b>: ngrok ikut menyala dan alamat publiknya muncul di sini.</span></div>
+    <div class="note">{{ ikon('info') }}<span>HRM sedang berjalan di laptop ini saja. Jalankan <b>start.bat</b>: ngrok ikut menyala dan alamat publiknya muncul di sini dan di paket koneksi tiap kelompok.</span></div>
   {% endif %}
-  <div class="kv"><span>API key HRM</span>
-    {% if api_key %}<b class="code-v">{{ api_key }}</b>{% else %}<b class="st warn">Belum dibuat</b>{% endif %}</div>
-  <p class="kecil faint">Kelompok lain mengirim <code>Authorization: Bearer &lt;API key HRM&gt;</code> saat memanggil API HRM.</p>
-  <form class="aksi" method="post" action="/koneksi/api-key" data-sibuk>
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button class="btn s sm">{{ ikon('refresh') }}{{ 'Buat API key baru' if api_key else 'Buat API key' }}</button>
-  </form>
+  {% if not boleh_atur %}<p class="kecil faint mt-s">Halaman ini hanya menampilkan status. API key dan alamat kelompok lain diatur Admin sistem.</p>{% endif %}
+  <p class="kecil faint mt-s">Cara menyambung: buat API key untuk tiap kelompok, salin paket koneksinya ke mereka. Lalu isi alamat ngrok dan API key aplikasi mereka di kartunya. Status berubah jadi <b>Tersambung</b> begitu kedua arah jalan. Semua tersimpan di database, jadi tidak perlu diisi ulang setelah start.bat dinyalakan lagi, asal alamat ngrok tetap (isi <code>NGROK_DOMAIN</code>).</p>
 </section>
 
-<div class="grid g-2">
+<div class="grid g-3">
 {% for m in mitra %}
-  <section class="card koneksi" aria-labelledby="h-{{ m.kode }}">
-    <div class="card-h"><h2 id="h-{{ m.kode }}">{{ m.nama }}</h2><span class="sp"></span>{% if m.status.status == 'belum' %}{{ k.pil('', 'Belum diisi') }}{% else %}{{ st(m.status) }}{% endif %}</div>
+  <section class="card koneksi" id="k-{{ m.kode }}" aria-labelledby="h-{{ m.kode }}">
+    <div class="card-h"><h2 id="h-{{ m.kode }}">{{ m.nama }}</h2><span class="sp"></span>{{ k.pil(m.ringkas[0], m.ringkas[1]) }}</div>
     <p class="kecil faint">{{ m.guna }}</p>
+
+    <div class="kv"><span>{{ m.nama }} → HRM</span>
+      {% if m.terakhir %}<b class="st ok">{{ tgl(m.terakhir) }} {{ jam(m.terakhir) }}<small> · {{ m.endpoint_terakhir }}</small></b>{% else %}<b class="st">Belum pernah memanggil</b>{% endif %}</div>
+    <div class="kv"><span>HRM → {{ m.nama }}{% if m.kode == 'SCM' %} <small class="faint">(opsional)</small>{% endif %}</span>{{ st(m.status) }}</div>
+
+    {% if boleh_atur %}
+    <h3>Untuk {{ m.nama }}</h3>
+    {% if m.api_key_hrm %}
+      <pre class="paket" id="paket-{{ m.kode }}">HRM_API_URL={{ alamat.url or 'http://127.0.0.1:5000' }}
+HRM_API_KEY={{ m.api_key_hrm }}</pre>
+      <div class="aksi">
+        <button type="button" class="btn p sm" data-salin="paket-{{ m.kode }}">{{ ikon('doc') }}<span>Salin paket koneksi</span></button>
+        <form method="post" action="/koneksi/{{ m.kode }}/api-key" data-sibuk onsubmit="return confirm('Key lama {{ m.nama }} langsung tidak berlaku. Lanjut?')">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn s sm">{{ ikon('refresh') }}Ganti key</button></form>
+      </div>
+    {% else %}
+      <form class="aksi" method="post" action="/koneksi/{{ m.kode }}/api-key" data-sibuk>
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn p sm">{{ ikon('key') }}Buat API key untuk {{ m.nama }}</button></form>
+    {% endif %}
+
+    <h3>Dari {{ m.nama }}</h3>
     <form class="form-kolom" method="post" action="/koneksi/{{ m.kode }}" data-sibuk>
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <div class="field"><label for="u-{{ m.kode }}">Alamat API {{ m.nama }} (ngrok mereka)</label>
         <input id="u-{{ m.kode }}" name="url" type="url" value="{{ m.url }}" placeholder="https://{{ m.kode|lower }}-xxxx.ngrok-free.app" autocomplete="off"></div>
-      <div class="field"><label for="k-{{ m.kode }}">API key dari {{ m.nama }}</label>
-        <input id="k-{{ m.kode }}" name="api_key" type="password" placeholder="{{ m.key_samar or 'Kosongkan kalau mereka tidak memakai API key' }}" autocomplete="off">
+      <div class="field"><label for="k-{{ m.kode }}-key">API key dari {{ m.nama }}</label>
+        <input id="k-{{ m.kode }}-key" name="api_key" type="password" placeholder="{{ m.key_samar or 'Kosongkan kalau mereka tidak memakai API key' }}" autocomplete="off">
         {% if m.key_samar %}<label class="kecil"><input type="checkbox" name="hapus_key" value="1"> Hapus API key yang tersimpan</label>{% endif %}</div>
-      <div class="aksi"><button class="btn p sm">Simpan</button></div>
+      <div class="aksi"><button class="btn s sm">{{ ikon('pulse') }}Simpan dan tes</button></div>
     </form>
+
+    {% else %}
+    <div class="kv"><span>Alamat {{ m.nama }}</span><b class="code-v">{{ m.url or 'Belum diisi' }}</b></div>
+    {% endif %}
     <details class="lipat">
-      <summary>Yang HRM panggil di {{ m.nama }}</summary>
-      <ul class="cek">{% for e in m.dipanggil %}<li class="ada">{{ ikon('send') }}<span><code>{{ e }}</code></span></li>{% endfor %}</ul>
+      <summary>Endpoint</summary>
+      <dl class="kontrak">
+        <dt>{{ m.nama }} boleh memanggil HRM</dt><dd>{{ m.boleh | join(', ') }}</dd>
+        <dt>HRM memanggil {{ m.nama }}</dt><dd>{{ m.dipanggil | join(', ') }}</dd>
+      </dl>
     </details>
   </section>
 {% endfor %}

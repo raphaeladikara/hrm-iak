@@ -1,4 +1,4 @@
-"""Panggilan HRM ke API Finance (payroll) dan CRM (KPI).
+"""Panggilan HRM ke API Finance (payroll), CRM (KPI), dan health check ketiga kelompok.
 
 Alamat dan API key diisi Admin sistem di halaman Koneksi modul. Setiap panggilan membawa
 Authorization: Bearer <API key dari kelompok itu>.
@@ -7,22 +7,22 @@ import time
 
 import requests
 
-from core import pengaturan
+from core import mitra
 from core.errors import ApiError
 
-NAMA = {"FINANCE": "Finance", "CRM": "CRM"}
 # Akun ngrok gratis menampilkan halaman peringatan kalau header ini tidak ada.
 HEADER_NGROK = {"ngrok-skip-browser-warning": "1"}
 BATAS_DETIK = 10
 
 
 def panggil(modul, metode, jalur, **kwargs):
-    nama = NAMA[modul]
-    url = pengaturan.ambil(f"{modul}_URL")
+    nama = mitra.NAMA[modul]
+    m = mitra.ambil(modul)
+    url = m.get("url")
     if not url:
         raise ApiError(503, "PARTNER_NOT_CONFIGURED", f"Alamat API {nama} belum diisi di halaman Koneksi modul")
     headers = dict(HEADER_NGROK)
-    kunci = pengaturan.ambil(f"{modul}_API_KEY")
+    kunci = m.get("api_key_mereka")
     if kunci:
         headers["Authorization"] = f"Bearer {kunci}"
     try:

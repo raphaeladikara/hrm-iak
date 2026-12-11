@@ -68,6 +68,11 @@
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-aksi]');
     if (a) { a.dataset.aksi === 'grup' ? grup(a) : AKSI[a.dataset.aksi]?.(); }
+    const c = e.target.closest('[data-salin]');
+    if (c) {
+      navigator.clipboard.writeText(document.getElementById(c.dataset.salin).innerText.trim())
+        .then(() => { const t = c.lastChild.textContent; c.lastChild.textContent = 'Tersalin'; setTimeout(() => { c.lastChild.textContent = t; }, 1500); });
+    }
     const d = e.target.closest('[data-isi-username]');
     if (d) { $('#u').value = d.dataset.isiUsername; $('#pw').focus(); }
   });

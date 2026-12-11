@@ -11,7 +11,7 @@ import pytest
 import requests
 from fastapi.testclient import TestClient
 
-from core import db, pengaturan
+from core import db, mitra
 from main import create_app
 from modules.akun import services as akun
 
@@ -60,7 +60,7 @@ class Palsu:
 
 @pytest.fixture
 def finance(monkeypatch):
-    pengaturan.simpan({"FINANCE_URL": "https://finance.contoh/", "FINANCE_API_KEY": "kunci-finance"}, "EMP-0002")
+    mitra.simpan("FINANCE", "https://finance.contoh/", "kunci-finance", "EMP-0002")
     palsu = Palsu({})
     monkeypatch.setattr("modules.integrasi.klien.requests.request", palsu)
     return palsu
@@ -126,40 +126,94 @@ def test_siapkan_pay_2026_12_dengan_komisi_dan_pinjaman():
 
 # ---------- Halaman Koneksi ----------
 
-def test_koneksi_simpan_alamat_dan_buat_api_key(client, monkeypatch):
+def test_koneksi_simpan_tes_dan_buat_api_key(client, monkeypatch):
     monkeypatch.setattr("modules.integrasi.klien.requests.request", Palsu({"GET https://crm.contoh/api/v1/health": (200, {})}))
     masuk(client, "sari")
     assert "Alamat harus diawali https://" in kirim(client, "/koneksi/CRM", url="crm.contoh")
-    assert "Koneksi CRM disimpan" in kirim(client, "/koneksi/CRM", url="https://crm.contoh/", api_key="rahasia-crm-123")
-    assert pengaturan.ambil("CRM_URL") == "https://crm.contoh"
+    assert "disimpan dan tersambung" in kirim(client, "/koneksi/CRM", url="https://crm.contoh/", api_key="rahasia-crm-123")
+    assert mitra.ambil("CRM")["url"] == "https://crm.contoh"
     # Simpan lagi tanpa mengetik API key: key lama tetap.
     kirim(client, "/koneksi/CRM", url="https://crm.contoh")
-    assert pengaturan.ambil("CRM_API_KEY") == "rahasia-crm-123"
+    assert mitra.ambil("CRM")["api_key_mereka"] == "rahasia-crm-123"
+    assert "belum tersambung" in kirim(client, "/koneksi/SCM", url="https://scm-mati.contoh")
     html = client.get("/koneksi").text
     assert "Tersambung" in html and "rahasia-crm-123" not in html
 
-    kirim(client, "/koneksi/api-key")
-    key = pengaturan.ambil("HRM_API_KEY")
-    assert key.startswith("hrm_") and key in client.get("/koneksi").text
+    kirim(client, "/koneksi/SCM/api-key")
+    key = mitra.ambil("SCM")["api_key_hrm"]
+    assert key.startswith("hrm_scm_") and f"HRM_API_KEY={key}" in client.get("/koneksi").text
+    assert client.post("/koneksi/HR/api-key", data={"csrf": "x"}).status_code in (400, 404)
 
 
-def test_koneksi_hanya_admin_sistem(client):
-    masuk(client, "lina")
+def test_koneksi_role_hr_hanya_melihat(client):
+    masuk(client, "dimas")
+    html = client.get("/koneksi").text
+    assert "Finance" in html and "HRM_API_KEY=" not in html and "Simpan dan tes" not in html
+    token = re.search(r'name="csrf" value="([^"]+)"', client.get("/").text).group(1)
+    assert client.post("/koneksi/FINANCE/api-key", data={"csrf": token}, follow_redirects=False).status_code == 403
+    assert client.post("/koneksi/FINANCE", data={"csrf": token, "url": "https://x.contoh"},
+                       follow_redirects=False).status_code == 403
+    masuk(client, "rina")
     assert client.get("/koneksi", follow_redirects=False).status_code in (303, 403)
 
 
-# ---------- API HRM untuk Finance ----------
+# ---------- API HRM untuk Finance, CRM, SCM ----------
 
-def test_api_rincian_payroll_butuh_api_key(client):
-    kunci = pengaturan.buat_api_key_hrm("EMP-0002")
-    assert client.get("/api/v1/payroll/PAY-2026-11").status_code == 401
-    assert client.get("/api/v1/payroll/PAY-2026-11", headers={"Authorization": "Bearer salah"}).status_code == 401
-    r = client.get("/api/v1/payroll/PAY-2026-11", headers={"Authorization": f"Bearer {kunci}"})
+def kunci(modul):
+    return {"Authorization": "Bearer " + mitra.buat_api_key_hrm(modul, "EMP-0002")}
+
+
+def test_api_butuh_key_dan_mencatat_pemanggil(client):
+    assert client.get("/api/v1/employees").status_code == 401
+    assert client.get("/api/v1/employees", headers={"Authorization": "Bearer salah"}).status_code == 401
+    h = kunci("SCM")
+    assert client.get("/api/v1/health", headers=h).json()["caller"] == "SCM"
+    assert client.get("/api/v1/health").json()["caller"] is None
+    r = client.get("/api/v1/employees", headers=h)
+    assert r.status_code == 200
+    m = mitra.ambil("SCM")
+    assert m["terakhir_dipanggil"] and m["endpoint_terakhir"] == "GET /api/v1/employees"
+    # Key lama tidak berlaku setelah diganti.
+    kunci("SCM")
+    assert client.get("/api/v1/employees", headers=h).status_code == 401
+
+
+def test_api_karyawan_tanpa_gaji_dan_bisa_disaring(client):
+    h = kunci("CRM")
+    semua = client.get("/api/v1/employees", headers=h).json()
+    assert semua["total"] == len(semua["data"]) > 10
+    rina = client.get("/api/v1/employees/EMP-0042", headers=h).json()
+    assert rina["name"] == "Rina Marlina" and rina["work_group"] == "TEKNISI" and rina["cost_center"]
+    assert not {"gaji_pokok", "nomor_rekening", "account_number", "net_pay"} & set(rina)
+    teknisi = client.get("/api/v1/employees", headers=h, params={"work_group": "teknisi"}).json()["data"]
+    assert teknisi and all(t["work_group"] == "TEKNISI" for t in teknisi)
+    dep = client.get("/api/v1/employees", headers=h, params={"department": rina["cost_center"]}).json()["data"]
+    assert "EMP-0042" in [d["employee_id"] for d in dep]
+    assert client.get("/api/v1/employees", headers=h, params={"q": "rina"}).json()["total"] >= 1
+    assert client.get("/api/v1/employees/EMP-9999", headers=h).status_code == 404
+    d = client.get("/api/v1/departments", headers=h).json()
+    assert d["total"] >= 5 and {"department_code", "cost_center", "active_employees"} <= set(d["data"][0])
+
+
+def test_api_tersedia_membuang_yang_cuti(client):
+    h = kunci("CRM")
+    with db.transaksi() as conn:
+        conn.execute("""insert into hrm.cuti (karyawan_id, jenis_cuti_id, tgl_mulai, tgl_akhir, durasi_hari, status_pengajuan)
+                        select 'EMP-0043', jenis_cuti_id, '2027-03-01', '2027-03-03', 3, 'DISETUJUI'
+                          from hrm.jenis_cuti where kode = 'TAHUNAN'""")
+    ids = lambda tgl: [x["employee_id"] for x in client.get(  # noqa: E731
+        "/api/v1/employees", headers=h, params={"available_on": tgl}).json()["data"]]
+    assert "EMP-0043" not in ids("2027-03-02") and "EMP-0043" in ids("2027-03-04")
+
+
+def test_api_payroll_hanya_untuk_finance(client):
+    assert client.get("/api/v1/payroll/PAY-2026-11", headers=kunci("CRM")).status_code == 403
+    h = kunci("FINANCE")
+    r = client.get("/api/v1/payroll/PAY-2026-11", headers=h)
     assert r.status_code == 200
     rina = next(k for k in r.json()["employees"] if k["employee_id"] == "EMP-0042")
     assert rina["net_pay"] > 0 and rina["account_number"] and rina["bank_name"]
-    assert client.get("/api/v1/payroll/PAY-2026-12", headers={"Authorization": f"Bearer {kunci}"}).status_code == 409
-    assert client.get("/api/v1/health").json()["status"] == "ok"
+    assert client.get("/api/v1/payroll/PAY-2026-12", headers=h).status_code == 409
 
 
 # ---------- Payroll ke Finance ----------
@@ -220,7 +274,7 @@ def test_finance_mati_pakai_file_dan_invoice_manual(client, finance):
 
 def test_finance_tanpa_alamat_dan_peran_lain(client):
     pid = periode_hr_approved("PAY-2028-04", "2028-03-21", "2028-04-20")
-    pengaturan.simpan({"FINANCE_URL": ""}, "EMP-0002")
+    mitra.simpan("FINANCE", "", None, "EMP-0002")
     masuk(client, "dimas")
     assert "belum diisi di halaman Koneksi" in kirim(client, f"/payroll/{pid}/kirim-finance")
     masuk(client, "sari")
@@ -231,7 +285,7 @@ def test_finance_tanpa_alamat_dan_peran_lain(client):
 # ---------- KPI dari CRM ----------
 
 def test_kpi_diambil_dari_crm(client, monkeypatch):
-    pengaturan.simpan({"CRM_URL": "https://crm.contoh", "CRM_API_KEY": "kunci-crm"}, "EMP-0002")
+    mitra.simpan("CRM", "https://crm.contoh", "kunci-crm", "EMP-0002")
     palsu = Palsu({"GET https://crm.contoh/api/v1/kpi": (200, {"score": 87.5, "kpi_id": "KPI-77"})})
     monkeypatch.setattr("modules.integrasi.klien.requests.request", palsu)
     masuk(client, "lina")

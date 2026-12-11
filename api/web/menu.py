@@ -46,7 +46,7 @@ MENU = [
     _m("payroll", "Periode payroll", "money", "/payroll", {"STAF_PAYROLL", "MANAJER_HR"}, "Payroll"),
     _m("komponen", "Komponen gaji", "slider", "/komponen-gaji", {"STAF_PAYROLL"}, "Payroll"),
     _m("slip_semua", "Slip semua karyawan", "doc", "/slip", {"STAF_PAYROLL"}, "Payroll"),
-    _m("koneksi", "Koneksi modul", "pulse", "/koneksi", {"ADMIN_SISTEM"}, "Sistem"),
+    _m("koneksi", "Koneksi modul", "pulse", "/koneksi", {"ADMIN_SISTEM", "STAF_HR", "STAF_PAYROLL", "MANAJER_HR"}, "Sistem"),
     _m("akun", "Akun & peran", "key", "/akun", {"STAF_HR", "MANAJER_HR", "ADMIN_SISTEM"}, "Sistem"),
 ]
 
