@@ -139,17 +139,3 @@ def test_status_dan_ikon():
     assert tampilan.status("KODE_BARU") == ("", "Kode baru")
     assert "<svg" in tampilan.ikon("home")
     assert 1 <= tampilan.lajur("EMP-0042") <= 6
-
-
-def test_outbox_tidak_menganggap_terkirim_kalau_webhook_belum_diatur():
-    from modules.integrasi.outbox import kirim_satu
-    cfg = {"WEBHOOK_URL": {"CRM": "http://127.0.0.1:9/api/v1/events"}, "WEBHOOK_SECRET": {}}
-    galat = kirim_satu({"payload": {"event_id": "evt_x"}, "modul_mitra": "SEMUA", "correlation_id": None,
-                        "event_id": "evt_x"}, cfg)
-    assert galat == ["CRM: webhook belum diatur", "SCM: webhook belum diatur", "FINANCE: webhook belum diatur"]
-
-
-def test_kirim_batch_diam_kalau_tidak_ada_webhook_siap():
-    from modules.integrasi.outbox import kirim_batch
-    # Tidak menyentuh database sama sekali kalau belum ada satu pun webhook yang diatur.
-    assert kirim_batch({"WEBHOOK_URL": {}, "WEBHOOK_SECRET": {}}) == 0

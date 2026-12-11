@@ -109,10 +109,8 @@ def test_cuti_tahap2_tolak_wajib_alasan(client):
 def test_payroll_disetujui_dan_kabar_ke_finance(client):
     pid = buat_periode("PAY-2027-01", "2026-12-21", "2027-01-20")
     masuk(client, "sari")
-    assert "dikirim ke Finance" in putus(client, "payroll", pid, "setuju")
+    assert "mengirim rinciannya ke Finance" in putus(client, "payroll", pid, "setuju")
     assert status_periode(pid) == "HR_APPROVED"
-    ev = db.satu("""select * from hrm.catatan_event where jenis_event = 'payroll.approved' and referensi_id = 'PAY-2027-01'""")
-    assert ev and ev["arah"] == "KELUAR" and ev["modul_mitra"] == "FINANCE"
     assert "sudah diputuskan" in putus(client, "payroll", pid, "setuju")
 
 

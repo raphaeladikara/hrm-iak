@@ -11,11 +11,7 @@
   {{ k.kpi('Cuti & izin menunggu', 'leave', cuti_menunggu, '',
       k.tren('w', ringkas.cuti_tahap2 ~ ' di tahap 2') if ringkas.cuti_tahap2 else '',
       ringkas.cuti_atasan ~ ' di atasan, ' ~ ringkas.cuti_tahap2 ~ ' di Manajer HR') }}
-  {{ k.kpi('Event integrasi gagal', 'link', gagal.total, '',
-      k.tren('down', kode_galat(gagal.galat), 'turun') if gagal.total else k.tren('up', 'Semua terkirim'),
-      (gagal.dicoba ~ ' dicoba ulang, ' ~ gagal.berhenti ~ ' berhenti') if gagal.total else 'buka Integrasi modul',
-      k.segs([(gagal.dicoba, 'var(--bad)'), (gagal.berhenti, 'var(--warn)')]) if gagal.total else '',
-      'bad' if gagal.total else '') }}
+  {{ k.kpi('Karyawan onboarding', 'doc', ringkas.onboarding, '', '', 'buka Rekrutmen untuk menyelesaikan') }}
 </div>
 
 <div class="grid g-111">

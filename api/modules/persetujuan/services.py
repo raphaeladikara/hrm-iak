@@ -306,7 +306,7 @@ def putuskan_cuti_tahap2(saya, cuti_id, setuju, catatan=""):
 
 def putuskan_payroll(saya, periode_id, setuju, catatan=""):
     """Persetujuan HR. Trigger database memindahkan status (HR_APPROVED atau kembali ke DRAFT),
-    menjaga pemisahan tugas, dan menulis event payroll.approved ke outbox untuk Finance."""
+    dan menjaga pemisahan tugas."""
     catatan = (catatan or "").strip()
     if not setuju and not catatan:
         raise GagalPutus("Tulis apa yang perlu diperbaiki Staf Payroll sebelum periode dihitung ulang.")
@@ -321,7 +321,7 @@ def putuskan_payroll(saya, periode_id, setuju, catatan=""):
             raise GagalPutus(f"Anda ikut membuat atau menghitung {p['kode_periode']}, jadi persetujuannya harus oleh Manajer HR lain.")
         if setuju and not conn.execute("select 1 from hrm.ringkasan_biaya where periode_payroll_id = %s limit 1",
                                        (periode_id,)).fetchone():
-            raise GagalPutus("Ringkasan per pusat biaya belum disusun Staf Payroll, jadi belum bisa dikirim ke Finance.")
+            raise GagalPutus("Ringkasan per pusat biaya belum disusun Staf Payroll.")
         try:
             conn.execute("""insert into hrm.persetujuan_payroll (periode_payroll_id, tahap, penyetuju_id, keputusan, catatan)
                             values (%s, 'HR', %s, %s, %s)""",
@@ -329,5 +329,5 @@ def putuskan_payroll(saya, periode_id, setuju, catatan=""):
         except psycopg.errors.CheckViolation as e:
             raise GagalPutus(e.diag.message_primary) from e
     if setuju:
-        return f"Payroll {p['kode_periode']} disetujui dan dikirim ke Finance"
+        return f"Payroll {p['kode_periode']} disetujui. Staf Payroll tinggal mengirim rinciannya ke Finance"
     return f"Payroll {p['kode_periode']} dikembalikan ke Draf"

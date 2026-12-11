@@ -1,12 +1,11 @@
 # API HRM TelkoNusa (FastAPI + Supabase + ngrok)
 
-Kerangka API yang menghubungkan HRM dengan CRM, SCM, dan Finance sesuai Blueprint Integrasi.
+Dashboard HRM dan API kecil untuk integrasi dengan Finance (payroll) dan CRM (KPI).
 Penjelasan untuk kelompok lain ada di `../Dokumen/Rancangan Integrasi HRM.pdf` (ringkas) dan
 `../Dokumen/Panduan Integrasi HRM.pdf` (rinci).
 
 API dijalankan di laptop salah satu anggota, lalu dibuka ke internet lewat ngrok supaya kelompok
 lain bisa memanggilnya. Database tetap di Supabase, jadi data tidak hilang walaupun laptop mati.
-Worker pengirim event ikut berjalan di dalam proses API, jadi cukup satu perintah.
 
 ## Persiapan (sekali saja)
 
@@ -54,8 +53,7 @@ Hal yang perlu diingat:
 
 - Kelompok lain hanya bisa memanggil API selama laptop menyala dan `jalankan.ps1` berjalan.
   Sebelum demo, nyalakan dulu dan buka `/api/v1/health` lewat alamat ngrok.
-- Event keluar yang belum terkirim tetap tersimpan di `catatan_event` dan dikirim begitu API
-  menyala lagi. Event dari kelompok lain yang datang saat API mati dikirim ulang oleh pengirimnya.
+- Alamat dan API key Finance/CRM diisi di halaman Koneksi modul, bukan di `.env`.
 - Port 5432 Supabase sering diblokir jaringan kampus. Pakai port 6543.
 - Supabase gratis mem-pause project yang seminggu tidak dipakai. Buka project-nya beberapa hari
   sebelum demo.
@@ -108,24 +106,20 @@ Selebihnya akun dibuat dari halaman Akun & peran.
 
 ```
 api/
-  main.py              create_app(): API integrasi + dashboard dalam satu FastAPI
-  cli.py               perintah di luar server (buat akun, kirim event, ekspor OpenAPI)
+  main.py              create_app(): API /api/v1 + dashboard dalam satu FastAPI
+  cli.py               perintah di luar server (buat akun, cek database, ekspor OpenAPI)
   jalankan.ps1         menyalakan API dan tunnel ngrok
   openapi.json         kontrak API HRM untuk repo OpenAPI bersama
   core/                dipakai semua modul
     config.py          baca .env
     db.py              pool koneksi PostgreSQL (Supabase)
     errors.py          format galat API dan GagalPutus untuk aturan bisnis
-    keamanan.py        cek JWT + scope, tanda tangan HMAC webhook
+    keamanan.py        cek API key untuk /api/v1
+    pengaturan.py      alamat dan API key Finance/CRM (disimpan di database)
     sesi.py            hash password (Argon2), token sesi dashboard, pembatas login
     waktu.py           zona waktu WIB
-  integrasi_api/       endpoint /api/v1 untuk CRM, SCM, Finance
-    router.py          gabungan semua endpoint + /health
-    schemas.py         bentuk request dan response (Pydantic), sumber /docs
-    token.py           POST /auth/token
-    karyawan.py        /employees/..., /departments, /attendance
-    payroll.py         /payroll-runs/{id}/summary, /payroll-runs/{id}/approval
-    event.py           POST /events (webhook masuk, cek HMAC, anti dobel)
+  integrasi_api/
+    router.py          GET /api/v1/health, GET /api/v1/payroll/{id} (rincian untuk Finance)
   modules/             fitur dashboard, satu folder per fitur
     auth/              masuk dan keluar
     akun/              akun & peran
@@ -137,8 +131,9 @@ api/
     kinerja/           penilaian, sertifikat, disiplin
     master/            data master: departemen, jabatan (tunjangan), area kerja
     persetujuan/       persetujuan atasan dan keputusan Manajer HR
-    payroll/           periode, slip, komponen; hitung.py (mesin hitung), finance.py (tarik data Finance)
-    integrasi/         log event; outbox.py (kirim event), klien.py (panggil API kelompok lain)
+    payroll/           periode, slip, komponen; hitung.py (mesin hitung), finance.py (rincian, invoice, lunas)
+    integrasi/         klien.py (panggil API Finance dan CRM)
+    koneksi/           halaman Koneksi modul (Admin sistem)
   web/                 kerangka dashboard
     __init__.py        pasang semua router modul
     akses.py           cek login, peran, dan CSRF
@@ -168,4 +163,4 @@ Kalau ada endpoint yang diubah, perbarui `openapi.json` dengan:
 ```
 
 Tes memakai PostgreSQL sementara yang diisi `supabase/01-06`, jadi Supabase asli tidak tersentuh.
-Hasil saat ini: 90 tes lolos.
+Hasil saat ini: 82 tes lolos.

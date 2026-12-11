@@ -72,8 +72,6 @@ def profil(karyawan_id, hari):
                                 and status_kerja in ('AKTIF','PROBATION','ONBOARDING') order by nama_lengkap""", (karyawan_id,)),
         "saldo": db.satu("""select sc.hak_hari, sc.terpakai_hari from hrm.saldo_cuti sc join hrm.jenis_cuti jc using (jenis_cuti_id)
                              where sc.karyawan_id = %s and sc.tahun = %s and jc.kode = 'TAHUNAN'""", (karyawan_id, hari.year)),
-        "event": db.semua("""select jenis_event, status_proses, dibuat_pada from hrm.catatan_event
-                              where referensi_id = %s order by dibuat_pada desc limit 5""", (karyawan_id,)),
     }
 
 
@@ -207,7 +205,7 @@ def ajukan_offboarding(karyawan_id, jenis, efektif, alasan, hari):
             raise GagalPutus("Offboarding karyawan ini sudah berjalan.")
         conn.execute("""insert into hrm.offboarding (karyawan_id, jenis_keluar, tgl_pengajuan, tgl_efektif, alasan, status_proses)
                         values (%s, %s, %s, %s, %s, 'DIPROSES')""", (karyawan_id, jenis, hari, efektif, alasan.strip()[:300]))
-    return "Offboarding dicatat. Event employee.offboarding dikirim ke CRM, SCM, dan Finance."
+    return "Offboarding dicatat."
 
 
 def selesai_offboarding(karyawan_id, hari):

@@ -39,7 +39,7 @@
             <td class="r">{{ rupiah(r.total_bruto) }}</td><td class="r">{{ rupiah(r.total_gaji_bersih) }}</td><td class="r tebal">{{ rupiah(r.total_biaya_perusahaan) }}</td></tr>
         {% else %}<tr><td colspan="6" class="muted">Ringkasan per pusat biaya belum disusun Staf Payroll. Finance hanya menerima angka per pusat biaya.</td></tr>{% endfor %}</tbody>
       </table></div>
-      <div class="note mt-s">{{ ikon('info') }}<span>Dibuat {{ p.pembuat or '–' }}, dihitung {{ p.penghitung or '–' }}{% if p.tgl_dihitung %} pada {{ tgl(p.tgl_dihitung) }}{% endif %}. Setelah disetujui, Finance menerima event <b>payroll.approved</b> berisi total per pusat biaya, tanpa gaji per orang, lalu memberi keputusan.</span></div>
+      <div class="note mt-s">{{ ikon('info') }}<span>Dibuat {{ p.pembuat or '–' }}, dihitung {{ p.penghitung or '–' }}{% if p.tgl_dihitung %} pada {{ tgl(p.tgl_dihitung) }}{% endif %}. Setelah disetujui, Staf Payroll mengirim rincian pembayaran ke Finance dan mengambil invoice-nya.</span></div>
       {% if pengguna.karyawan_id in (p.dibuat_oleh_id, p.dihitung_oleh_id) %}
         <div class="note warn mt-s">{{ ikon('alert') }}<span>Anda ikut membuat atau menghitung periode ini. Persetujuannya harus oleh Manajer HR lain.</span></div>
       {% else %}

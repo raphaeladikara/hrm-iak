@@ -161,6 +161,7 @@ button.item{border:0;background:transparent;font:inherit;text-align:left;cursor:
 
 .grid{display:grid;gap:20px;min-width:0}
 .k4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.k3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .g-21{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}
 .g-12{grid-template-columns:minmax(0,1fr) minmax(0,1.65fr)}
 .g-111{grid-template-columns:minmax(0,.95fr) minmax(0,1.25fr) minmax(0,.9fr)}

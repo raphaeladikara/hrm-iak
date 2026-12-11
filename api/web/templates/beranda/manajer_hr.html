@@ -3,7 +3,7 @@
 {% block judul %}Selamat {{ salam() }}, {{ pengguna.nama.split(' ')[0] }}{% endblock %}
 {% block isi %}
 {% set siap = periode and periode.status_periode == 'CALCULATED' %}
-<div class="grid k4">
+<div class="grid k3">
   {% if siap %}
     {{ k.kpi('Payroll menunggu Anda', 'money', jt(ringkas.biaya), 'jt', k.tren('w', periode.kode_periode), 'biaya perusahaan, ' ~ ringkas.orang ~ ' karyawan') }}
   {% else %}
@@ -13,10 +13,6 @@
   {{ k.kpi('Kontrak berakhir ≤ 60 hari', 'doc', kontrak|length, '',
       k.tren('down' if kontrak[0].sisa_hari <= 14 else 'w', kontrak[0].sisa_hari ~ ' hari', 'turun') if kontrak else '',
       kontrak|map(attribute='nama')|map('truncate', 14, True, '')|join(', ') if kontrak else 'tidak ada kontrak yang habis') }}
-  {{ k.kpi('Event integrasi gagal', 'link', gagal.total, '',
-      k.tren('down', kode_galat(gagal.galat), 'turun') if gagal.total else k.tren('up', 'Semua terkirim'),
-      (gagal.dicoba ~ ' dicoba ulang, ' ~ gagal.berhenti ~ ' berhenti') if gagal.total else 'tidak ada yang tertahan',
-      k.segs([(gagal.dicoba, 'var(--bad)'), (gagal.berhenti, 'var(--warn)')]) if gagal.total else '', 'bad' if gagal.total else '') }}
 </div>
 
 <div class="grid g-21">
@@ -58,19 +54,5 @@
   </section>
 </div>
 
-<div class="grid g-12">
-  <section class="card"><div class="card-h"><h2>Kehadiran hari ini</h2></div>{{ k.donut_hadir(hadir, 130, 14) }}</section>
-
-  <section class="card">{{ k.kartu_h('Integrasi modul', '/integrasi', 'Log event') }}
-    <div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th>Modul</th><th>Terakhir</th><th class="r">Masuk</th><th class="r">Keluar</th><th>Status</th></tr></thead>
-      <tbody>{% for m in integrasi %}
-        <tr><td class="tebal">{{ nama_modul(m.modul) }}</td>
-          <td class="muted">{% if m.terakhir %}{{ tgl(m.terakhir) }} {{ jam(m.terakhir) }} · {{ m.jenis_terakhir }}{% else %}{{ 'event employee.* lewat Semua modul' if m.modul == 'SCM' else 'Belum ada event' }}{% endif %}</td>
-          <td class="r">{{ m.masuk or '–' }}</td><td class="r">{{ m.keluar or '–' }}</td>
-          <td>{% if m.gagal %}{{ k.pil('bad', m.gagal ~ ' gagal') }}{% elif m.terakhir %}{{ k.pil('ok', 'Tersambung') }}{% else %}{{ k.pil('', 'Belum ada') }}{% endif %}</td></tr>
-      {% endfor %}</tbody>
-    </table></div>
-  </section>
-</div>
+<section class="card"><div class="card-h"><h2>Kehadiran hari ini</h2></div>{{ k.donut_hadir(hadir, 130, 14) }}</section>
 {% endblock %}

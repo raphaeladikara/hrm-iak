@@ -1,12 +1,12 @@
-"""Halaman payroll: periode, hitung, tarik Finance, kunci, komponen, slip."""
+"""Halaman payroll: periode, hitung, kirim ke Finance, invoice, lunas, kunci, komponen, slip."""
 from datetime import date
 
-import requests
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from core.errors import ApiError, GagalPutus
 from modules.payroll import hitung as payroll_hitung
-from modules.payroll.finance import tarik_komponen_finance
+from modules.payroll import finance
 from web.akses import butuh_menu, cek_csrf
 from web.tampilan import alihkan, hari_ini, render
 
@@ -43,7 +43,7 @@ def baru(request: Request, kode: str = Form(""), mulai: date = Form(...), akhir:
         services.buat_periode(kode, mulai, akhir, bayar, u.karyawan_id)
     except GagalPutus as e:
         return alihkan("/payroll", str(e))
-    return alihkan(f"/payroll?p={kode}", f"Periode {kode} dibuat. Tarik komponen Finance, lalu hitung.")
+    return alihkan(f"/payroll?p={kode}", f"Periode {kode} dibuat. Hitung setelah absensi lengkap.")
 
 
 @router.post("/payroll/{periode_id}/hitung")
@@ -59,18 +59,59 @@ def hitung(request: Request, periode_id: int, csrf: str = Form(""), u=Depends(bu
                    f"{len(hasil)} karyawan dihitung. Periode menunggu persetujuan Manajer HR.")
 
 
-@router.post("/payroll/{periode_id}/tarik-finance")
-def tarik(request: Request, periode_id: int, csrf: str = Form(""), u=Depends(butuh_menu("payroll"))):
+@router.post("/payroll/{periode_id}/kirim-finance")
+def kirim_finance(request: Request, periode_id: int, csrf: str = Form(""), u=Depends(butuh_menu("payroll"))):
     cek_csrf(request, csrf)
     _staf_payroll(u)
-    per = services.kode_periode(periode_id)
-    tujuan = f"/payroll?p={per['kode_periode']}"
+    return _jalankan_finance(periode_id, finance.kirim_ke_finance, u.karyawan_id,
+                             sukses="Rincian pembayaran terkirim ke Finance. Ambil invoice setelah Finance menerbitkannya.")
+
+
+@router.post("/payroll/{periode_id}/ambil-invoice")
+def ambil_invoice(request: Request, periode_id: int, csrf: str = Form(""), u=Depends(butuh_menu("payroll"))):
+    cek_csrf(request, csrf)
+    _staf_payroll(u)
+    return _jalankan_finance(periode_id, finance.ambil_invoice, sukses="Invoice dari Finance tersimpan.")
+
+
+@router.post("/payroll/{periode_id}/catat-invoice")
+def catat_invoice(request: Request, periode_id: int, no_invoice: str = Form(""), tgl_invoice: str = Form(""),
+                  nominal: str = Form(""), csrf: str = Form(""), u=Depends(butuh_menu("payroll"))):
+    """Cadangan kalau API Finance tidak bisa dihubungi: nomor invoice diketik dari dokumen Finance."""
+    cek_csrf(request, csrf)
+    _staf_payroll(u)
+    inv = {"invoice_no": no_invoice, "invoice_date": tgl_invoice or None,
+           "amount": int(nominal.replace(".", "")) if nominal.replace(".", "").isdigit() else None}
+    return _jalankan_finance(periode_id, finance.catat_invoice, inv, u.karyawan_id, sukses="Invoice dicatat.")
+
+
+@router.get("/payroll/{periode_id}/rincian.json")
+def rincian_json(request: Request, periode_id: int, u=Depends(butuh_menu("payroll"))):
+    _staf_payroll(u)
+    kode = services.kode_periode(periode_id)["kode_periode"]
     try:
-        r = tarik_komponen_finance(request.app.state.cfg, per["kode_periode"])
-    except (ApiError, requests.RequestException) as e:
-        pesan = e.message if isinstance(e, ApiError) else e.__class__.__name__
-        return alihkan(tujuan, f"Gagal menarik dari Finance: {pesan}")
-    return alihkan(tujuan, f"Dari Finance: {r['komisi']} komisi dan {r['pinjaman']} cicilan pinjaman ditarik.")
+        isi = finance.rincian_pembayaran(kode)
+    except GagalPutus as e:
+        return alihkan(f"/payroll?p={kode}", str(e))
+    return JSONResponse(isi, headers={"Content-Disposition": f'attachment; filename="rincian-{kode}.json"'})
+
+
+@router.post("/payroll/{periode_id}/lunas")
+def lunas(request: Request, periode_id: int, csrf: str = Form(""), u=Depends(butuh_menu("payroll"))):
+    cek_csrf(request, csrf)
+    _staf_payroll(u)
+    return _jalankan_finance(periode_id, finance.tandai_lunas, u.karyawan_id,
+                             sukses="Payroll ditandai lunas. Slip gaji terbit untuk semua karyawan.")
+
+
+def _jalankan_finance(periode_id, fungsi, *args, sukses):
+    kode = services.kode_periode(periode_id)["kode_periode"]
+    tujuan = f"/payroll?p={kode}"
+    try:
+        peringatan = fungsi(kode, *args)
+    except (ApiError, GagalPutus) as e:
+        return alihkan(tujuan, getattr(e, "message", None) or str(e))
+    return alihkan(tujuan, sukses + (f" {peringatan}" if peringatan else ""))
 
 
 @router.post("/payroll/{periode_id}/kunci")

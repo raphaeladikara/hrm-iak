@@ -35,7 +35,7 @@ def simpan_penilaian(penilai, karyawan_id, tahun, kuartal, kpi, perilaku, kehadi
     for nilai in (kpi, perilaku, kehadiran):
         if not 0 <= nilai <= 100:
             raise GagalPutus("Nilai harus antara 0 dan 100.")
-    if sumber not in ("CRM", "SCM", "INTERNAL"):
+    if sumber not in ("CRM", "INTERNAL"):
         raise GagalPutus("Pilih sumber KPI.")
     db.satu("""insert into hrm.penilaian_kinerja (karyawan_id, penilai_id, tahun, kuartal, nilai_kpi, nilai_perilaku,
                                                   nilai_kehadiran, sumber_kpi, referensi_kpi_external)

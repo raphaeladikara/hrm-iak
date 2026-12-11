@@ -1,11 +1,9 @@
 """Halaman Rekrutmen (Staf HR)."""
 from datetime import date
 
-import requests
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
-from core.errors import ApiError, GagalPutus
-from modules.integrasi.klien import cek_anggaran
+from core.errors import GagalPutus
 from modules.karyawan import services as karyawan_services
 from web.akses import butuh_menu, cek_csrf
 from web.tampilan import alihkan, hari_ini, render
@@ -62,24 +60,11 @@ def terima(request: Request, pid: int, tgl_masuk: date = Form(...), gaji: int = 
     p = next((x for x in services.daftar_pelamar() if x["pelamar_id"] == pid), None)
     if not p:
         raise HTTPException(404)
-    # Rancangan: cek anggaran Finance sebelum menerima karyawan baru. Kalau Finance belum terhubung, dicatat di pesan.
-    catatan = ""
-    try:
-        hasil = cek_anggaran(request.app.state.cfg, p["kode_pusat_biaya"], gaji * 12, f"Rekrutmen {p['jabatan']}")
-        if isinstance(hasil, dict) and hasil.get("approved") is False:
-            return alihkan("/rekrutmen", f"Finance menolak: anggaran {p['kode_pusat_biaya']} tidak cukup.")
-    except ApiError as e:
-        if e.code == "PARTNER_NOT_CONFIGURED":
-            catatan = " Cek anggaran dilewati karena koneksi ke API Finance belum diatur di .env."
-        else:
-            catatan = f" Cek anggaran ke Finance belum bisa dilakukan ({e.message}), mohon konfirmasi manual."
-    except requests.RequestException as e:
-        catatan = f" Cek anggaran ke Finance belum bisa dilakukan ({getattr(e, 'message', e.__class__.__name__)}), mohon konfirmasi manual."
     try:
         kid = services.terima_pelamar(pid, tgl_masuk, gaji, area_id, atasan_id, ptkp, u.karyawan_id)
     except GagalPutus as e:
         return alihkan("/rekrutmen", str(e))
-    return alihkan(f"/karyawan/{kid}", f"{p['nama_lengkap']} diterima sebagai {kid}. Event employee.hired dikirim.{catatan}")
+    return alihkan(f"/karyawan/{kid}", f"{p['nama_lengkap']} diterima sebagai {kid}.")
 
 
 @router.post("/rekrutmen/onboarding/{kid}/selesai")
