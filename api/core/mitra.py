@@ -46,6 +46,21 @@ def kenali(kunci):
     return row["modul"] if row else None
 
 
+def catat_log(arah, modul, metode, endpoint, status_http=None, durasi_ms=None, keterangan=None):
+    """Satu baris log koneksi. Log lebih dari 14 hari dibuang sesekali supaya tabel tidak membengkak."""
+    db.satu("""insert into hrm.log_koneksi (arah, modul, metode, endpoint, status_http, durasi_ms, keterangan)
+               values (%s, %s, %s, %s, %s, %s, %s) returning log_id""",
+            (arah, modul, metode, endpoint[:300], status_http, durasi_ms, (keterangan or None) and keterangan[:300]))
+
+
+def log_terbaru(modul=None, arah=None, batas=60):
+    if secrets.randbelow(20) == 0:
+        db.satu("delete from hrm.log_koneksi where waktu < now() - interval '14 days' returning 1")
+    return db.semua("""select * from hrm.log_koneksi
+                        where (%(m)s::text is null or modul = %(m)s) and (%(a)s::text is null or arah = %(a)s)
+                        order by log_id desc limit %(n)s""", {"m": modul, "a": arah, "n": batas})
+
+
 def catat_panggilan(modul, endpoint):
     db.satu("""update hrm.koneksi_mitra set terakhir_dipanggil = now(), endpoint_terakhir = %s
                 where modul = %s returning 1""", (endpoint, modul))

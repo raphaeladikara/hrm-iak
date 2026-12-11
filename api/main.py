@@ -3,12 +3,14 @@
 Jalankan dengan: uvicorn main:create_app --factory --port 5000 (atau start.bat)
 """
 import logging
+import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
-from core import db
+from core import db, mitra
 from core.config import muat_config
 from core.errors import pasang_penanganan
 
@@ -41,6 +43,24 @@ def create_app(cfg=None):
     # Web kelompok lain boleh memanggil API dari browser; cookie tidak ikut, jadi sesi dashboard tetap aman.
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False, allow_methods=["GET"],
                        allow_headers=["Authorization", "ngrok-skip-browser-warning"])
+
+    @app.middleware("http")
+    async def log_api_masuk(request: Request, call_next):
+        """Catat setiap panggilan kelompok lain ke /api/v1 (yang membawa API key) di log koneksi."""
+        if not request.url.path.startswith("/api/v1") or "authorization" not in request.headers:
+            return await call_next(request)
+        mulai = time.perf_counter()
+        resp = await call_next(request)
+        modul = getattr(request.state, "mitra", None)
+        ket = None if modul else "API key tidak dikenal"
+        if resp.status_code == 403:
+            ket = "Ditolak: data ini bukan untuk kelompok ini"
+        try:
+            await run_in_threadpool(mitra.catat_log, "MASUK", modul, request.method, request.url.path,
+                                    resp.status_code, round((time.perf_counter() - mulai) * 1000), ket)
+        except Exception:  # log tidak boleh menggagalkan jawaban API
+            logging.getLogger(__name__).exception("Gagal mencatat log koneksi")
+        return resp
 
     from integrasi_api.router import router as api_v1
     app.include_router(api_v1)

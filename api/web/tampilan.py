@@ -56,6 +56,13 @@ def hari_singkat(x):
     return HARI[_wib(x).weekday()][:3]
 
 
+def jam_detik(x):
+    if x is None:
+        return "--.--.--"
+    x = _wib(x)
+    return f"{x.hour:02d}.{x.minute:02d}.{x.second:02d}"
+
+
 def jam(x):
     if x is None:
         return "--.--"
@@ -236,8 +243,12 @@ def logo():
                   '<circle cx="12" cy="16" r="1.6" fill="currentColor" stroke="none"/></svg>')
 
 
+# Penanda versi CSS/JS: berubah setiap file di static/ berubah, jadi browser tidak memakai salinan lama.
+VERSI_ASET = format(int(max(f.stat().st_mtime for f in (AKAR / "static").iterdir())), "x")
+
 templates.env.globals.update(
-    rupiah=rupiah, angka=angka, tgl=tgl, tgl_panjang=tgl_panjang, hari_singkat=hari_singkat, jam=jam,
+    versi_aset=VERSI_ASET,
+    rupiah=rupiah, angka=angka, tgl=tgl, tgl_panjang=tgl_panjang, hari_singkat=hari_singkat, jam=jam, jam_detik=jam_detik,
     salam=salam, inisial=inisial, lajur=lajur, status=status, ikon=ikon, logo=logo, nama_modul=nama_modul,
     grafik_batang=grafik_batang, donut=donut, jt=jt, selisih=selisih, durasi=durasi)
 

@@ -163,4 +163,4 @@ Kalau ada endpoint yang diubah, perbarui `openapi.json` dengan:
 ```
 
 Tes memakai PostgreSQL sementara yang diisi `supabase/01-06`, jadi Supabase asli tidak tersentuh.
-Hasil saat ini: 85 tes lolos.
+Hasil saat ini: 86 tes lolos.

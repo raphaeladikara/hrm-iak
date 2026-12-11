@@ -3,6 +3,7 @@
 --
 --   koneksi_mitra       alamat dan API key Finance, CRM, SCM (dua arah), diisi Admin sistem di halaman Koneksi
 --   tagihan_payroll     rincian pembayaran gaji yang dikirim ke Finance dan invoice balasannya
+--   log_koneksi         setiap panggilan API dua arah (kelompok lain ke HRM, HRM ke kelompok lain)
 set search_path to hrm, public;
 
 -- Event otomatis ke modul lain (webhook) tidak dipakai lagi.
@@ -26,6 +27,19 @@ create table if not exists hrm.koneksi_mitra (
 );
 insert into hrm.koneksi_mitra (modul) values ('FINANCE'), ('CRM'), ('SCM') on conflict do nothing;
 
+create table if not exists hrm.log_koneksi (
+  log_id bigint generated always as identity primary key,
+  waktu timestamptz not null default now(),
+  arah text not null check (arah in ('MASUK', 'KELUAR')),
+  modul text null check (modul in ('FINANCE', 'CRM', 'SCM')),
+  metode text not null,
+  endpoint text not null,
+  status_http integer null,
+  durasi_ms integer null,
+  keterangan text null
+);
+create index if not exists log_koneksi_waktu on hrm.log_koneksi (waktu desc);
+
 create table if not exists hrm.tagihan_payroll (
   periode_payroll_id integer primary key references hrm.periode_payroll (periode_payroll_id),
   dikirim_oleh_id text not null references hrm.karyawan (karyawan_id),
@@ -45,7 +59,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['koneksi_mitra', 'tagihan_payroll'] loop
+  foreach t in array array['koneksi_mitra', 'tagihan_payroll', 'log_koneksi'] loop
     execute format('alter table hrm.%I enable row level security', t);
     if exists (select 1 from pg_roles where rolname = 'anon') then
       execute format('revoke all on hrm.%I from anon', t);

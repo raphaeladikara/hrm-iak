@@ -12,7 +12,7 @@ Buka Supabase, pilih **SQL Editor**, lalu jalankan file satu per satu sesuai uru
 | `04_keamanan.sql` | Menutup schema `hrm` dari `anon` dan `authenticated`, menyalakan RLS di semua tabel | Ya |
 | `05_data_master.sql` | Departemen, jabatan, area, shift, jenis cuti, komponen gaji, matriks approval | Ya |
 | `06_data_contoh.sql` | Data karyawan contoh dan payroll Rina (EMP-0042) dari blueprint | Untuk demo saja |
-| `07_integrasi.sql` | Tabel `koneksi_mitra` (satu baris per Finance, CRM, SCM: API key HRM untuk mereka, alamat dan key mereka, kapan terakhir mereka memanggil HRM) dan `tagihan_payroll` (rincian yang dikirim ke Finance dan invoice-nya). Mematikan trigger event lama. Aman dijalankan berulang | Ya |
+| `07_integrasi.sql` | Tabel `log_koneksi` (setiap panggilan API dua arah, disimpan 14 hari), tabel `koneksi_mitra` (satu baris per Finance, CRM, SCM: API key HRM untuk mereka, alamat dan key mereka, kapan terakhir mereka memanggil HRM) dan `tagihan_payroll` (rincian yang dikirim ke Finance dan invoice-nya). Mematikan trigger event lama. Aman dijalankan berulang | Ya |
 
 Semua file sudah dites berurutan di PostgreSQL (PGlite). Hasil payroll Rina sama dengan
 contoh blueprint: bruto 6.760.115, gaji bersih 6.432.209, total biaya perusahaan 7.374.515.

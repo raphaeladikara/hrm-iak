@@ -1,0 +1,15 @@
+{# Isi tabel log koneksi. Dimuat ulang tiap 5 detik oleh app.js (data-muat-ulang). #}
+{% if log %}
+<div class="tbl-wrap"><table class="tbl log-koneksi">
+  <thead><tr><th>Waktu</th><th>Arah</th><th>Kelompok</th><th>Panggilan</th><th class="r">Hasil</th><th class="r">Lama</th></tr></thead>
+  <tbody>{% for l in log %}
+    {% set gagal = l.status_http is none or l.status_http >= 400 %}
+    <tr><td class="muted">{{ tgl(l.waktu) }} {{ jam_detik(l.waktu) }}</td>
+      <td>{% if l.arah == 'MASUK' %}{{ (nama_modul(l.modul) if l.modul else 'Tidak dikenal') }} → HRM{% else %}HRM → {{ nama_modul(l.modul) }}{% endif %}</td>
+      <td class="tebal">{{ nama_modul(l.modul) if l.modul else '–' }}</td>
+      <td><code>{{ l.metode }} {{ l.endpoint }}</code>{% if l.keterangan %}<div class="faint kecil">{{ l.keterangan }}</div>{% endif %}</td>
+      <td class="r"><b class="st {{ 'bad' if gagal else 'ok' }}">{{ l.status_http or 'Gagal' }}</b></td>
+      <td class="r muted">{{ l.durasi_ms ~ ' ms' if l.durasi_ms is not none else '–' }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% else %}{{ k.kosong('Belum ada panggilan', 'Panggilan kelompok lain ke API HRM dan panggilan HRM ke mereka muncul di sini.', 'pulse', 'netral') }}{% endif %}
