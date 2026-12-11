@@ -9,9 +9,10 @@
     "/api/v1/health": {
       "get": {
         "tags": [
-          "Lainnya"
+          "Koneksi"
         ],
         "summary": "Health",
+        "description": "Cek server HRM. Kalau dipanggil dengan API key, jawabannya menyebut kelompok pemilik key\ndan halaman Koneksi HRM mencatat kalian sudah tersambung.",
         "operationId": "health_api_v1_health_get",
         "responses": {
           "200": {
@@ -22,7 +23,225 @@
               }
             }
           }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/employees": {
+      "get": {
+        "tags": [
+          "Karyawan"
+        ],
+        "summary": "Daftar Karyawan",
+        "description": "Daftar karyawan tanpa gaji dan rekening.\n\n- `department`: kode departemen (DEP-06) atau pusat biaya (CC-600)\n- `work_group`: KANTOR, TEKNISI, SUPPORT, GUDANG\n- `area` (kode area) dan `city` (nama kota)\n- `status`: ACTIVE (default: onboarding, probation, aktif), ALL, atau satu status HRM\n- `q`: cari nama\n- `available_on`: YYYY-MM-DD, buang karyawan yang cutinya disetujui pada tanggal itu",
+        "operationId": "daftar_karyawan_api_v1_employees_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "department",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department"
+            }
+          },
+          {
+            "name": "work_group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Work Group"
+            }
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Area"
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "City"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "ACTIVE",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "available_on",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Available On"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
         }
+      }
+    },
+    "/api/v1/employees/{employee_id}": {
+      "get": {
+        "tags": [
+          "Karyawan"
+        ],
+        "summary": "Detail Karyawan",
+        "operationId": "detail_karyawan_api_v1_employees__employee_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employee_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Employee Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/departments": {
+      "get": {
+        "tags": [
+          "Karyawan"
+        ],
+        "summary": "Daftar Departemen",
+        "operationId": "daftar_departemen_api_v1_departments_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/payroll/{kode}": {
@@ -31,7 +250,7 @@
           "Payroll"
         ],
         "summary": "Rincian Payroll",
-        "description": "Rincian pembayaran gaji per karyawan (rekening, gaji bersih, beban perusahaan) untuk Finance.\nIsinya sama dengan yang HRM kirim ke POST /api/v1/payroll-requests milik Finance.",
+        "description": "Khusus Finance. Rincian pembayaran gaji per karyawan (rekening, gaji bersih, beban perusahaan).\nIsinya sama dengan yang HRM kirim ke POST /api/v1/payroll-requests milik Finance.",
         "operationId": "rincian_payroll_api_v1_payroll__kode__get",
         "security": [
           {

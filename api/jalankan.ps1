@@ -186,6 +186,14 @@ if (-not $Lokal) {
 # Domain ngrok bisa diisi di .env (NGROK_DOMAIN=nama.ngrok-free.dev).
 # Kalau kosong, ngrok memakai domain gratis bawaan akun.
 $domain = (Baca-Env "NGROK_DOMAIN") -replace "^https?://", "" -replace "/$", ""
+# Tanpa domain tetap, alamat ngrok berganti tiap start dan kelompok lain harus diberi alamat baru.
+if (-not $Lokal -and -not $domain) {
+    Write-Host ""
+    Write-Host "Supaya alamat HRM tidak berganti tiap start, pakai domain tetap gratis dari ngrok:"
+    Write-Host "  https://dashboard.ngrok.com/domains  (contoh: nama-acak.ngrok-free.app)"
+    $domain = ((Read-Host "Tempel domainnya (kosongkan untuk lewati)").Trim()) -replace "^https?://", "" -replace "/$", ""
+    if ($domain) { Tulis-Env "NGROK_DOMAIN" $domain }
+}
 
 # Cek database dulu (maksimal 10 detik) supaya penyebab gagal langsung terlihat.
 & .venv\Scripts\python.exe cli.py cek-db

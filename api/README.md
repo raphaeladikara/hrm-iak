@@ -1,6 +1,6 @@
 # API HRM TelkoNusa (FastAPI + Supabase + ngrok)
 
-Dashboard HRM dan API kecil untuk integrasi dengan Finance (payroll) dan CRM (KPI).
+Dashboard HRM dan API untuk Finance, CRM, dan SCM (data karyawan, payroll, KPI).
 Penjelasan untuk kelompok lain ada di `../Dokumen/Rancangan Integrasi HRM.pdf` (ringkas) dan
 `../Dokumen/Panduan Integrasi HRM.pdf` (rinci).
 
@@ -53,7 +53,7 @@ Hal yang perlu diingat:
 
 - Kelompok lain hanya bisa memanggil API selama laptop menyala dan `jalankan.ps1` berjalan.
   Sebelum demo, nyalakan dulu dan buka `/api/v1/health` lewat alamat ngrok.
-- Alamat dan API key Finance/CRM diisi di halaman Koneksi modul, bukan di `.env`.
+- Alamat dan API key Finance, CRM, SCM diisi di halaman Koneksi modul, bukan di `.env`.
 - Port 5432 Supabase sering diblokir jaringan kampus. Pakai port 6543.
 - Supabase gratis mem-pause project yang seminggu tidak dipakai. Buka project-nya beberapa hari
   sebelum demo.
@@ -114,12 +114,12 @@ api/
     config.py          baca .env
     db.py              pool koneksi PostgreSQL (Supabase)
     errors.py          format galat API dan GagalPutus untuk aturan bisnis
-    keamanan.py        cek API key untuk /api/v1
-    pengaturan.py      alamat dan API key Finance/CRM (disimpan di database)
+    keamanan.py        cek API key per kelompok untuk /api/v1
+    mitra.py           koneksi Finance, CRM, SCM (hrm.koneksi_mitra)
     sesi.py            hash password (Argon2), token sesi dashboard, pembatas login
     waktu.py           zona waktu WIB
   integrasi_api/
-    router.py          GET /api/v1/health, GET /api/v1/payroll/{id} (rincian untuk Finance)
+    router.py          /api/v1: health, employees, departments, payroll (Finance)
   modules/             fitur dashboard, satu folder per fitur
     auth/              masuk dan keluar
     akun/              akun & peran
@@ -163,4 +163,4 @@ Kalau ada endpoint yang diubah, perbarui `openapi.json` dengan:
 ```
 
 Tes memakai PostgreSQL sementara yang diisi `supabase/01-06`, jadi Supabase asli tidak tersentuh.
-Hasil saat ini: 82 tes lolos.
+Hasil saat ini: 85 tes lolos.

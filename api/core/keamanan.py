@@ -1,18 +1,28 @@
-"""API key untuk endpoint /api/v1 yang dipanggil Finance dan CRM."""
-import hmac
-
-from fastapi import Depends
+"""API key per kelompok untuk endpoint /api/v1. Setiap panggilan yang lolos dicatat sebagai tanda tersambung."""
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from core import pengaturan
+from core import mitra
 from core.errors import ApiError
 
 bearer = HTTPBearer(auto_error=False)
 
 
-def butuh_api_key(kred: HTTPAuthorizationCredentials | None = Depends(bearer)):
-    kunci = pengaturan.ambil("HRM_API_KEY")
-    if not kunci:
-        raise ApiError(503, "API_KEY_NOT_SET", "Admin sistem HRM belum membuat API key di halaman Koneksi modul")
-    if kred is None or not hmac.compare_digest(kred.credentials, kunci):
-        raise ApiError(401, "UNAUTHORIZED", "Header Authorization: Bearer <API key HRM> salah atau tidak ada")
+def kenali_pemanggil(request: Request, kred: HTTPAuthorizationCredentials | None):
+    modul = mitra.kenali(kred.credentials) if kred else None
+    if modul:
+        mitra.catat_panggilan(modul, f"{request.method} {request.url.path}")
+    return modul
+
+
+def butuh_mitra(*boleh):
+    """Dependency: wajib API key HRM milik salah satu kelompok di `boleh` (kosong = semua kelompok)."""
+    def cek(request: Request, kred: HTTPAuthorizationCredentials | None = Depends(bearer)):
+        modul = kenali_pemanggil(request, kred)
+        if not modul:
+            raise ApiError(401, "UNAUTHORIZED", "Header Authorization: Bearer <API key HRM> salah atau tidak ada. "
+                                                "Minta API key ke Admin sistem HRM.")
+        if boleh and modul not in boleh:
+            raise ApiError(403, "FORBIDDEN", f"API key {mitra.NAMA[modul]} tidak boleh membuka data ini")
+        return modul
+    return cek

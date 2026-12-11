@@ -1,8 +1,8 @@
 # HRM TelkoNusa
 
 Modul HRM untuk Blueprint Integrasi TelkoNusa (UAS IAK). API-nya FastAPI dan databasenya
-Supabase (PostgreSQL, schema `hrm`). Modul ini terhubung ke Finance (payroll) dan CRM (KPI)
-lewat REST API.
+Supabase (PostgreSQL, schema `hrm`). Finance, CRM, dan SCM mengambil data karyawan dari HRM;
+HRM mengirim payroll ke Finance dan mengambil KPI dari CRM. Semua lewat REST API dengan API key per kelompok.
 
 | Folder | Isi |
 |---|---|
@@ -81,43 +81,66 @@ memblokir Supabase; coba hotspot HP, dan pastikan `DATABASE_URL` memakai port 65
 | Staf Payroll | Periode payroll (buat, hitung, kirim rincian ke Finance, ambil invoice, tandai lunas), Komponen gaji, Slip semua karyawan |
 | Manajer HR | Menunggu saya (persetujuan payroll tahap HR, cuti tahap 2) |
 | Staf HR, Manajer HR, Admin | Akun & peran |
-| Admin sistem | Koneksi modul (`/koneksi`): alamat ngrok HRM, API key HRM, isian alamat dan API key Finance dan CRM |
+| Admin sistem | Koneksi modul (`/koneksi`): alamat ngrok HRM, API key per kelompok, isian alamat dan API key Finance, CRM, SCM, status dua arah. Staf HR, Staf Payroll, dan Manajer HR bisa melihat statusnya |
 
 Mesin hitung payroll ada di `api/modules/payroll/hitung.py` dan mengikuti tabel "Komponen payroll" di
 blueprint (contoh Rina: bruto 6.760.115, bersih 6.432.209). Slip terbit saat Staf Payroll menandai payroll lunas.
 
 ## Menyambungkan ke kelompok lain (ngrok)
 
-HRM hanya tersambung ke dua kelompok:
+### API HRM untuk Finance, CRM, SCM
 
-| Kelompok | Untuk | Yang HRM panggil di API mereka |
+Semua dipanggil dengan `Authorization: Bearer <API key HRM untuk kelompok itu>` dan
+`ngrok-skip-browser-warning: 1`. Gaji dan rekening tidak pernah ada di data karyawan.
+
+| Endpoint HRM | Isi | Boleh |
 |---|---|---|
-| Finance | Payroll | `POST /api/v1/payroll-requests` (rincian pembayaran gaji), `GET /api/v1/payroll-requests/{payroll_id}` (invoice) |
-| CRM | KPI | `GET /api/v1/kpi?employee_id=EMP-0042&period=2026-Q4` → `{"score": 87.5, "kpi_id": "..."}` |
+| `GET /api/v1/health` | Cek server. Dengan API key, jawabannya menyebut kelompok kalian dan HRM mencatat kalian tersambung | Semua |
+| `GET /api/v1/employees` | Daftar karyawan: ID, nama, jabatan, kelompok kerja, departemen, pusat biaya, area, kota, email, status, atasan. Saring dengan `department` (DEP-06 atau CC-600), `work_group` (KANTOR, TEKNISI, SUPPORT, GUDANG), `area`, `city`, `status` (default ACTIVE, atau ALL), `q` (nama), `available_on` (YYYY-MM-DD, buang yang cuti) | Semua |
+| `GET /api/v1/employees/{employee_id}` | Satu karyawan | Semua |
+| `GET /api/v1/departments` | Departemen, pusat biaya, jumlah karyawan aktif | Semua |
+| `GET /api/v1/payroll/{payroll_id}` | Rincian gaji per karyawan (bank, rekening, gaji bersih) | Finance |
 
-Semua panggilan membawa `Authorization: Bearer <API key>`.
+### API kelompok lain yang dipanggil HRM
 
-1. Jalankan `start.bat`. ngrok ikut menyala.
-2. Masuk dengan akun Admin sistem, buka **Koneksi modul** (`/koneksi`). Di sana ada alamat ngrok HRM yang
-   sedang aktif dan tombol **Buat API key**. Bagikan keduanya ke Finance.
-3. Di halaman yang sama, isi alamat ngrok Finance dan CRM serta API key dari mereka, lalu **Simpan**.
-   Pengaturan disimpan di database, jadi `.env` tidak perlu diubah dan tidak perlu restart. Status
-   **Tersambung** muncul kalau `GET /api/v1/health` mereka menjawab.
+| Kelompok | Endpoint mereka | Untuk |
+|---|---|---|
+| Finance | `POST /api/v1/payroll-requests`, `GET /api/v1/payroll-requests/{payroll_id}` | Kirim rincian gaji, ambil invoice |
+| CRM | `GET /api/v1/kpi?employee_id=EMP-0042&period=2026-Q4` → `{"score": 87.5, "kpi_id": "..."}` | Nilai KPI |
+| Semua | `GET /api/v1/health` | Status "HRM → mereka" di halaman Koneksi (untuk SCM opsional) |
+
+### Langkah menyambung
+
+1. Jalankan `start.bat`. ngrok ikut menyala. Pertama kali, skrip meminta domain tetap ngrok (gratis, dari
+   dashboard.ngrok.com > Domains) supaya alamat HRM tidak berganti setiap start.
+2. Masuk sebagai Admin sistem (`sari`), buka **Koneksi modul**. Di kartu tiap kelompok tekan **Buat API key**, lalu
+   **Salin paket koneksi** (`HRM_API_URL` dan `HRM_API_KEY`) dan kirim ke kelompok itu lewat chat pribadi.
+3. Isi alamat ngrok dan API key aplikasi mereka di kartu yang sama, tekan **Simpan dan tes**. HRM langsung
+   memanggil `/api/v1/health` mereka dan menampilkan hasilnya.
+4. Status tiap kelompok: **{kelompok} → HRM** (kapan terakhir mereka memanggil API HRM dan endpoint-nya) dan
+   **HRM → {kelompok}** (server mereka menjawab atau tidak). **Tersambung** kalau kedua arah jalan (SCM cukup satu arah).
+
+Semua tersimpan di database. Setelah tersambung, tidak perlu diisi ulang walaupun `start.bat` dimatikan dan dinyalakan
+lagi, asal alamat ngrok kedua pihak tetap. Halaman Koneksi bisa dilihat Staf HR, Staf Payroll, dan Manajer HR (status
+saja); membuat key dan mengubah isian hanya Admin sistem.
 
 ### Alur payroll dengan Finance
 
-1. Staf Payroll menghitung, Manajer HR menyetujui (status Disetujui HR).
-2. Staf Payroll menekan **Kirim rincian ke Finance**. Isinya per karyawan: nama, jabatan, departemen,
-   pusat biaya, bank, nomor rekening, gaji kotor, potongan, gaji bersih, dan beban perusahaan, plus totalnya.
-   Finance juga bisa menarik isi yang sama dari `GET /api/v1/payroll/{payroll_id}` milik HRM.
-3. Setelah Finance menerbitkan invoice, tekan **Ambil invoice dari Finance**. Jawaban yang diharapkan:
-   `{"invoice_no": "INV-...", "invoice_date": "2026-11-27", "amount": 6432209, "status": "ISSUED"}`.
-   Kalau Finance langsung membalas invoice saat rincian dikirim, langkah ini terlewati otomatis.
-4. Tekan **Tandai lunas**. Semua karyawan tercatat sudah ditransfer, slip gaji terbit, status jadi Lunas.
+| Langkah | Role (akun demo) | Halaman |
+|---|---|---|
+| 1. Hitung payroll | Staf Payroll (`dimas`) | Periode payroll > Hitung semua karyawan |
+| 2. Setujui | Manajer HR (`sari`) | Menunggu saya |
+| 3. Kirim rincian ke Finance | Staf Payroll | Periode payroll > Pembayaran lewat Finance |
+| 4. Ambil invoice dari Finance | Staf Payroll | Periode payroll |
+| 5. Tandai lunas | Staf Payroll | Periode payroll; slip terbit, karyawan (`rina`) melihatnya di Slip gaji |
 
-Kalau API Finance mati, rincian bisa diunduh sebagai file JSON dan nomor invoice diketik manual.
+Rincian yang dikirim per karyawan: nama, jabatan, departemen, pusat biaya, bank, nomor rekening, gaji kotor,
+potongan, gaji bersih, beban perusahaan, plus total. Jawaban invoice yang diharapkan:
+`{"invoice_no": "INV-...", "invoice_date": "2026-11-27", "amount": 6432209, "status": "ISSUED"}`. Kalau Finance
+langsung membalas invoice saat rincian dikirim, langkah 4 terlewati. Kalau API Finance mati, rincian bisa diunduh
+sebagai JSON dan nomor invoice diketik manual.
 
-### KPI dari CRM
+### Alur KPI dengan CRM
 
-Di **Kinerja & sertifikat**, pilih sumber KPI **Ambil dari CRM** dan kosongkan nilai KPI. HRM mengambil
-nilai dari CRM untuk karyawan dan kuartal itu.
+Staf HR (`lina`) membuka **Kinerja & sertifikat**, pilih karyawan dan kuartal, sumber KPI **Ambil dari CRM**, kosongkan
+nilai KPI, isi nilai perilaku, simpan. HRM memanggil `GET /api/v1/kpi` CRM dan menyimpan nilai beserta `kpi_id`-nya.
