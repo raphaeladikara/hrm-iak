@@ -132,13 +132,18 @@ dan per arah, dan diperbarui sendiri tiap 5 detik. Log lebih dari 14 hari dibuan
 
 ### Membuka beberapa role sekaligus untuk demo
 
-Sesi masuk disimpan per alamat. Jadi di satu komputer bisa dibuka beberapa akun sekaligus:
+Sesi masuk disimpan per alamat, dan Chrome/Edge mengarahkan semua `*.localhost` ke komputer sendiri. Jadi buka satu tab
+per akun, semuanya aktif bersamaan:
 
-- `http://127.0.0.1:5000` sebagai `sari` (melihat log), dan `http://localhost:5000` sebagai `lina` atau `dimas`.
-- Atau jendela biasa dan jendela Incognito/InPrivate, atau dua browser berbeda.
-- Alamat ngrok bisa jadi sesi ketiga.
+| Tab | Akun | Untuk |
+|---|---|---|
+| `http://sari.localhost:5000` | `sari` (Manajer HR + Admin sistem) | Menyetujui payroll, memantau Koneksi modul dan log |
+| `http://lina.localhost:5000` | `lina` (Staf HR) | Penilaian kinerja, ambil KPI dari CRM |
+| `http://dimas.localhost:5000` | `dimas` (Staf Payroll) | Hitung payroll, kirim ke Finance, ambil invoice, tandai lunas |
+| `http://rina.localhost:5000` | `rina` (Karyawan) | Melihat slip gaji dan nilai kinerja yang terbit |
 
-Dua tab biasa di alamat yang sama memakai sesi yang sama; masuk sebagai akun lain di tab kedua akan mengganti sesi tab pertama.
+Bisa ditambah `http://teguh.localhost:5000` untuk Atasan. Nama subdomainnya bebas, hanya penanda tab. Jangan masuk dua
+akun di alamat yang sama, karena login kedua mengganti sesi yang pertama.
 
 ### Alur payroll dengan Finance
 
