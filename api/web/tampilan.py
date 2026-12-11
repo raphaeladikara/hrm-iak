@@ -133,6 +133,7 @@ IKON = {
     "turun": '<path d="M7 7l10 10M17 9v8H9"/>',
     "alert": '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 17v.01"/>',
     "unduh": '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    "pulse": '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
     "dots": '<circle cx="12" cy="5.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="18.5" r="1.3"/>',
 }
 

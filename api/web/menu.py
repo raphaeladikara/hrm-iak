@@ -48,13 +48,14 @@ MENU = [
     _m("slip_semua", "Slip semua karyawan", "doc", "/slip", {"STAF_PAYROLL"}, "Payroll"),
     _m("integrasi", "Integrasi modul", "link", "/integrasi", {"STAF_HR", "MANAJER_HR", "ADMIN_SISTEM"},
        "Sistem", "event_gagal"),
+    _m("koneksi", "Koneksi modul", "pulse", "/koneksi", {"ADMIN_SISTEM"}, "Sistem"),
     _m("akun", "Akun & peran", "key", "/akun", {"STAF_HR", "MANAJER_HR", "ADMIN_SISTEM"}, "Sistem"),
 ]
 
 URUTAN_GRUP = ["", "Saya", "Tim saya", "Persetujuan", "Kelola", "Payroll", "Sistem"]
 PRIORITAS = ["MANAJER_HR", "STAF_PAYROLL", "STAF_HR", "ADMIN_SISTEM", "ATASAN", "KARYAWAN"]
 BERANDA = {"MANAJER_HR": "manajer_hr", "STAF_PAYROLL": "staf_payroll", "STAF_HR": "staf_hr",
-           "ADMIN_SISTEM": "integrasi", "ATASAN": "atasan", "KARYAWAN": "karyawan"}
+           "ADMIN_SISTEM": "koneksi", "ATASAN": "atasan", "KARYAWAN": "karyawan"}
 LABEL_PERAN = {"KARYAWAN": "Karyawan", "ATASAN": "Atasan", "STAF_HR": "Staf HR",
                "STAF_PAYROLL": "Staf Payroll", "MANAJER_HR": "Manajer HR", "ADMIN_SISTEM": "Admin sistem"}
 TAB_HP = {
@@ -63,7 +64,7 @@ TAB_HP = {
     "staf_hr": ["beranda", "karyawan", "cuti", "integrasi"],
     "staf_payroll": ["beranda", "payroll", "komponen", "slip_semua"],
     "manajer_hr": ["beranda", "keputusan", "payroll", "integrasi"],
-    "integrasi": ["integrasi", "akun"],
+    "koneksi": ["koneksi", "integrasi", "akun"],
 }
 
 

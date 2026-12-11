@@ -68,9 +68,12 @@ def terima(request: Request, pid: int, tgl_masuk: date = Form(...), gaji: int = 
         hasil = cek_anggaran(request.app.state.cfg, p["kode_pusat_biaya"], gaji * 12, f"Rekrutmen {p['jabatan']}")
         if isinstance(hasil, dict) and hasil.get("approved") is False:
             return alihkan("/rekrutmen", f"Finance menolak: anggaran {p['kode_pusat_biaya']} tidak cukup.")
-    except RuntimeError:
-        catatan = " Cek anggaran dilewati karena alamat API Finance belum diisi."
-    except (ApiError, requests.RequestException) as e:
+    except ApiError as e:
+        if e.code == "PARTNER_NOT_CONFIGURED":
+            catatan = " Cek anggaran dilewati karena koneksi ke API Finance belum diatur di .env."
+        else:
+            catatan = f" Cek anggaran ke Finance belum bisa dilakukan ({e.message}), mohon konfirmasi manual."
+    except requests.RequestException as e:
         catatan = f" Cek anggaran ke Finance belum bisa dilakukan ({getattr(e, 'message', e.__class__.__name__)}), mohon konfirmasi manual."
     try:
         kid = services.terima_pelamar(pid, tgl_masuk, gaji, area_id, atasan_id, ptkp, u.karyawan_id)

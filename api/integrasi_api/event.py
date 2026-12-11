@@ -6,7 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
-from core import db
+from core import db, jejak
 from core.errors import ApiError
 from core.keamanan import cek_tanda_tangan
 from integrasi_api.schemas import BalasanEvent, EventMasuk, Galat
@@ -125,6 +125,9 @@ async def terima_event(request: Request,
     sumber = x_event_source.upper()
     secret = request.app.state.cfg["WEBHOOK_SECRET"].get(sumber)
     if not cek_tanda_tangan(secret, raw, x_signature):
+        if sumber in request.app.state.cfg["WEBHOOK_SECRET"]:
+            jejak.catat(request.app, sumber, "event",
+                        "WEBHOOK_SECRET belum diisi di .env" if not secret else "tanda tangan HMAC tidak cocok", False)
         raise ApiError(401, "INVALID_SIGNATURE", "Tanda tangan HMAC tidak cocok")
     try:
         event = EventMasuk.model_validate_json(raw)
@@ -134,4 +137,6 @@ async def terima_event(request: Request,
                                    for err in e.errors()]})
     if event.source.upper() != sumber:
         raise ApiError(422, "VALIDATION_FAILED", "source di body berbeda dengan header X-Event-Source")
-    return await run_in_threadpool(simpan_dan_proses, event, sumber)
+    hasil = await run_in_threadpool(simpan_dan_proses, event, sumber)
+    jejak.catat(request.app, sumber, "event", f"{event.event_type} ({hasil['status']})")
+    return hasil

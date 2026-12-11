@@ -7,25 +7,39 @@ import requests
 
 from core import db
 from core.keamanan import tanda_tangan
+from modules.integrasi.klien import HEADER_NGROK
 
 log = logging.getLogger(__name__)
 
 JEDA_ULANG = [timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=15)]
 
 
-def tujuan_event(modul_mitra, cfg):
-    daftar = ["CRM", "SCM", "FINANCE"] if modul_mitra == "SEMUA" else [modul_mitra]
-    return [m for m in daftar if cfg["WEBHOOK_URL"].get(m)]
+MODUL = ["CRM", "SCM", "FINANCE"]
+
+
+def webhook_siap(cfg, modul):
+    """Event baru bisa dikirim kalau alamat webhook dan secret HMAC-nya sudah diisi."""
+    return bool(cfg["WEBHOOK_URL"].get(modul) and cfg["WEBHOOK_SECRET"].get(modul))
+
+
+def tujuan_event(modul_mitra):
+    return MODUL if modul_mitra == "SEMUA" else [modul_mitra]
 
 
 def kirim_satu(event, cfg):
     """Kirim ke semua tujuan. Penerima wajib mengabaikan event_id yang sudah pernah diterima,
-    jadi kalau satu tujuan gagal, mengirim ulang ke semua tujuan tetap aman."""
+    jadi kalau satu tujuan gagal, mengirim ulang ke semua tujuan tetap aman.
+    Tujuan yang webhook-nya belum diatur dihitung gagal, supaya event tidak tercatat terkirim
+    padahal belum sampai."""
     body = json.dumps(event["payload"], separators=(",", ":")).encode()
     galat = []
-    for modul in tujuan_event(event["modul_mitra"], cfg):
+    for modul in tujuan_event(event["modul_mitra"]):
+        if not webhook_siap(cfg, modul):
+            galat.append(f"{modul}: webhook belum diatur")
+            continue
         try:
             resp = requests.post(cfg["WEBHOOK_URL"][modul], data=body, timeout=10, headers={
+                **HEADER_NGROK,
                 "Content-Type": "application/json",
                 "X-Event-Source": "HRM",
                 "X-Signature": tanda_tangan(cfg["WEBHOOK_SECRET"][modul], body),
@@ -39,16 +53,22 @@ def kirim_satu(event, cfg):
 
 
 def kirim_batch(cfg, batas=20):
+    # Event untuk modul yang webhook-nya belum diatur tetap MENUNGGU (tidak dihitung percobaan),
+    # dan langsung terkirim begitu alamat dan secret-nya diisi lalu API dinyalakan ulang.
+    siap = [m for m in MODUL if webhook_siap(cfg, m)]
+    if not siap:
+        return 0
     terkirim = 0
     with db.transaksi() as conn:
         # skip locked supaya dua worker tidak mengirim event yang sama
         events = conn.execute("""
             select * from hrm.catatan_event
              where arah = 'KELUAR' and status_proses in ('MENUNGGU','GAGAL')
+               and modul_mitra = any(%s)
                and coalesce(coba_lagi_pada, now()) <= now()
              order by dibuat_pada
              limit %s
-             for update skip locked""", (batas,)).fetchall()
+             for update skip locked""", (siap + ["SEMUA"], batas)).fetchall()
 
         for ev in events:
             galat = kirim_satu(ev, cfg)

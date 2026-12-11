@@ -46,7 +46,7 @@ AKUN_DEMO = [
     ("EMP-0007", "teguh", ["KARYAWAN", "ATASAN"]),
     ("EMP-0010", "lina", ["KARYAWAN", "STAF_HR"]),
     ("EMP-0003", "dimas", ["KARYAWAN", "STAF_PAYROLL"]),
-    ("EMP-0002", "sari", ["KARYAWAN", "MANAJER_HR"]),
+    ("EMP-0002", "sari", ["KARYAWAN", "MANAJER_HR", "ADMIN_SISTEM"]),
 ]
 
 

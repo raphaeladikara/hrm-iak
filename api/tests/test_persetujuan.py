@@ -77,6 +77,10 @@ def test_cuti_pendek_langsung_disetujui_dan_potong_saldo(client):
     assert terpakai("EMP-0042") == sebelum + 2
     t = db.satu("select * from hrm.persetujuan_cuti where cuti_id = %s and urutan_tahap = 1", (c["cuti_id"],))
     assert t["penyetuju_id"] == "EMP-0007" and t["keputusan"] == "DISETUJUI"
+    ev = db.satu("""select * from hrm.catatan_event where jenis_event = 'leave.approved' and referensi_id = %s""",
+                 (str(c["cuti_id"]),))
+    assert ev["modul_mitra"] == "CRM" and ev["payload"]["data"]["employee_id"] == "EMP-0042"
+    assert ev["payload"]["data"]["start_date"] == "2026-12-21"
 
 
 def test_tidak_bisa_diputuskan_dua_kali(client):

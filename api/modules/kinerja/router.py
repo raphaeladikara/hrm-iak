@@ -53,7 +53,7 @@ def penilaian(request: Request, karyawan_id: str = Form(""), tahun: int = Form(.
             return alihkan(tujuan, "Belum ada jadwal di kuartal itu, isi nilai kehadiran secara manual.")
         return _jalankan(tujuan, services.simpan_penilaian, u.karyawan_id, karyawan_id, tahun, kuartal, float(kpi),
                          perilaku, nilai_hadir, sumber, referensi)
-    except (ApiError, RuntimeError, requests.RequestException) as e:
+    except (ApiError, requests.RequestException) as e:
         return alihkan(tujuan, f"Gagal mengambil KPI dari CRM: {getattr(e, 'message', e.__class__.__name__)}")
     except ValueError:
         return alihkan(tujuan, "Nilai KPI dan kehadiran harus angka.")

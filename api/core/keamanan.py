@@ -6,6 +6,7 @@ import jwt
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from core import jejak
 from core.errors import ApiError
 
 bearer = HTTPBearer(auto_error=False)
@@ -22,7 +23,9 @@ def butuh_scope(scope):
         except jwt.PyJWTError:
             raise ApiError(401, "UNAUTHORIZED", "Token tidak valid atau sudah kedaluwarsa")
         if scope not in klaim["scope"].split():
+            jejak.catat(request.app, klaim["sub"], "api", f"{request.method} {request.url.path} (403)", False)
             raise ApiError(403, "FORBIDDEN", f"Modul {klaim['sub']} tidak punya scope {scope}")
+        jejak.catat(request.app, klaim["sub"], "api", f"{request.method} {request.url.path}")
         return klaim["sub"]
     return cek
 

@@ -67,8 +67,8 @@ def tarik(request: Request, periode_id: int, csrf: str = Form(""), u=Depends(but
     tujuan = f"/payroll?p={per['kode_periode']}"
     try:
         r = tarik_komponen_finance(request.app.state.cfg, per["kode_periode"])
-    except (ApiError, RuntimeError, requests.RequestException) as e:
-        pesan = e.message if isinstance(e, ApiError) else (str(e) if isinstance(e, RuntimeError) else e.__class__.__name__)
+    except (ApiError, requests.RequestException) as e:
+        pesan = e.message if isinstance(e, ApiError) else e.__class__.__name__
         return alihkan(tujuan, f"Gagal menarik dari Finance: {pesan}")
     return alihkan(tujuan, f"Dari Finance: {r['komisi']} komisi dan {r['pinjaman']} cicilan pinjaman ditarik.")
 

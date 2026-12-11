@@ -17,6 +17,8 @@ def muat_config():
     load_dotenv()
     cfg = {
         "DATABASE_URL": os.environ["DATABASE_URL"],
+        # Domain ngrok HRM, ditampilkan di halaman Koneksi modul sebagai alamat untuk kelompok lain
+        "NGROK_DOMAIN": (os.getenv("NGROK_DOMAIN") or "").strip().removeprefix("https://").rstrip("/") or None,
         "DB_POOL_MAX": int(os.getenv("DB_POOL_MAX", "5")),
         "JWT_SECRET": os.environ["JWT_SECRET"],
         "JWT_MENIT": int(os.getenv("JWT_MENIT", "60")),

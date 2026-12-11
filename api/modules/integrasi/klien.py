@@ -8,11 +8,17 @@ from core.errors import ApiError
 
 COBA_ULANG = [1, 3, 9]   # detik, untuk 429 dan 5xx
 
+# ngrok versi gratis menampilkan halaman peringatan untuk browser. Header ini memastikan
+# panggilan dari server selalu langsung sampai ke API kelompok lain.
+HEADER_NGROK = {"ngrok-skip-browser-warning": "1"}
+
 
 class KlienModul:
     def __init__(self, modul, base_url, client_secret, timeout=10):
         if not base_url:
-            raise RuntimeError(f"BASE_URL_{modul} belum diisi di .env")
+            raise ApiError(503, "PARTNER_NOT_CONFIGURED", f"BASE_URL_{modul} belum diisi di .env")
+        if not client_secret:
+            raise ApiError(503, "PARTNER_NOT_CONFIGURED", f"HRM_CLIENT_SECRET_DI_{modul} belum diisi di .env")
         self.modul = modul
         self.base_url = base_url.rstrip("/")
         self.client_secret = client_secret
@@ -23,17 +29,23 @@ class KlienModul:
     def _ambil_token(self):
         if self._token and time.time() < self._token_habis - 30:
             return self._token
-        resp = requests.post(f"{self.base_url}/api/v1/auth/token", timeout=self.timeout,
-                             json={"grant_type": "client_credentials", "client_id": "HRM",
-                                   "client_secret": self.client_secret})
-        resp.raise_for_status()
+        try:
+            resp = requests.post(f"{self.base_url}/api/v1/auth/token", timeout=self.timeout, headers=HEADER_NGROK,
+                                 json={"grant_type": "client_credentials", "client_id": "HRM",
+                                       "client_secret": self.client_secret})
+        except requests.RequestException:
+            raise ApiError(503, "PARTNER_UNAVAILABLE", f"API {self.modul} tidak bisa dihubungi")
+        if resp.status_code in (400, 401, 403):
+            raise ApiError(502, "PARTNER_AUTH_FAILED", f"{self.modul} menolak client_secret HRM (HTTP {resp.status_code})")
+        if resp.status_code >= 300:
+            raise ApiError(503, "PARTNER_UNAVAILABLE", f"Token dari {self.modul} gagal (HTTP {resp.status_code})")
         body = resp.json()
         self._token = body["access_token"]
         self._token_habis = time.time() + body.get("expires_in", 3600)
         return self._token
 
     def panggil(self, method, path, correlation_id=None, idempotency_key=None, **kwargs):
-        headers = {"Authorization": f"Bearer {self._ambil_token()}",
+        headers = {**HEADER_NGROK, "Authorization": f"Bearer {self._ambil_token()}",
                    "X-Correlation-Id": correlation_id or "HRM-" + uuid.uuid4().hex[:12]}
         if method == "POST":
             headers["Idempotency-Key"] = idempotency_key or str(uuid.uuid4())

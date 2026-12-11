@@ -137,7 +137,7 @@ def test_menu_dan_akses_sesuai_peran(client, username):
     masuk(client, username)
     p = auth.pengguna_demo([username])[0]
     boleh = {m.url for m in menu.menu_untuk(p.peran)}
-    html = client.get("/integrasi" if menu.beranda_untuk(p.peran) == "integrasi" else "/").text
+    html = client.get("/koneksi" if menu.beranda_untuk(p.peran) == "koneksi" else "/").text
     nav = re.search(r'<nav class="nav" id="nav">(.*?)</nav>', html, re.S).group(1)
     assert set(re.findall(r'href="([^"]+)"', nav)) == boleh
     for m in menu.MENU:
