@@ -62,6 +62,13 @@ def create_app(cfg=None):
     app.state.jejak = {}
     pasang_penanganan(app)
 
+    # Web kelompok lain (crm-web, scm-web, finance-web di monorepo TelcoNusa) memanggil login HRM langsung
+    # dari browser dengan token Bearer. Cookie tidak diizinkan lintas origin, jadi sesi dashboard tetap aman.
+    from fastapi.middleware.cors import CORSMiddleware
+    app.add_middleware(CORSMiddleware, allow_origins=cfg.get("CORS_ORIGINS") or ["*"], allow_credentials=False,
+                       allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+                       allow_headers=["Authorization", "Content-Type", "X-Correlation-Id", "ngrok-skip-browser-warning"])
+
     from integrasi_api.router import router as api_v1
 
     app.include_router(api_v1)

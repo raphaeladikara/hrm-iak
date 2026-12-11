@@ -167,3 +167,12 @@ def test_outbox_menandatangani_gaya_telconusa(monkeypatch):
     assert galat == []
     url, body, headers = terkirim[0]
     assert headers["X-TelcoNusa-Signature"] == hmac.new(HMAC_BERSAMA.encode(), body, hashlib.sha256).hexdigest()
+
+
+def test_cors_login_dari_web_lain_tanpa_cookie(client):
+    r = client.options("/api/v1/auth/login", headers={
+        "Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,ngrok-skip-browser-warning"})
+    assert r.status_code == 200
+    assert r.headers["access-control-allow-origin"] == "*"
+    assert "access-control-allow-credentials" not in r.headers
